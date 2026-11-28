@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { TEAM_SHARE_POSITION_GROUPS, type TeamShareMetric, type TeamShareSeries } from "@/lib/data/receipt-share";
+import { buildShareLinesScale, SHARE_LINES_DESKTOP_LAYOUT, SHARE_LINES_MOBILE_LAYOUT, shareLinesGeometry, shareTeamColor } from "@/lib/charts/share-lines-layout";
 
 interface ReceiptShareLinesProps {
   series: TeamShareSeries[];
@@ -9,18 +10,9 @@ interface ReceiptShareLinesProps {
   loading?: boolean;
 }
 
-const COLORS = [
-  "#10f08b", "#5cc8ff", "#ffcc4d", "#ff6b6b", "#b388ff", "#ff8bd1",
-  "#4dd0a8", "#ff9f43", "#6c8cff", "#e8f05a", "#67d5e8", "#c084fc",
-  "#fb7185", "#34d399", "#f59e0b", "#60a5fa", "#f472b6",
-] as const;
-
-const DESKTOP_LAYOUT = { width: 900, height: 475, margin: { top: 28, right: 30, bottom: 68, left: 72 } } as const;
-const MOBILE_LAYOUT = { width: 700, height: 700, margin: { top: 36, right: 28, bottom: 96, left: 108 } } as const;
-
-function teamColor(index: number): string {
-  return COLORS[index % COLORS.length];
-}
+const DESKTOP_LAYOUT = SHARE_LINES_DESKTOP_LAYOUT;
+const MOBILE_LAYOUT = SHARE_LINES_MOBILE_LAYOUT;
+const teamColor = shareTeamColor;
 
 export function ReceiptShareLines({ series, metric, loading = false }: ReceiptShareLinesProps) {
   const [hoveredTeam, setHoveredTeam] = useState<string | null>(null);
@@ -32,17 +24,7 @@ export function ReceiptShareLines({ series, metric, loading = false }: ReceiptSh
     query.addEventListener("change", update);
     return () => query.removeEventListener("change", update);
   }, []);
-  const chart = useMemo(() => {
-    const ranks = new Map<string, number>();
-    for (const group of TEAM_SHARE_POSITION_GROUPS) {
-      [...series]
-        .sort((left, right) => right.values[group] - left.values[group])
-        .forEach((team, index) => ranks.set(`${team.team}|${group}`, index + 1));
-    }
-    const maximum = Math.max(...series.flatMap((team) => TEAM_SHARE_POSITION_GROUPS.map((group) => team.values[group])), 0);
-    const yMax = metric === "Receipts" ? 30 : Math.max(30, Math.ceil(maximum / 10) * 10);
-    return { yMax, ticks: Array.from({ length: 6 }, (_, index) => (yMax / 5) * index), ranks };
-  }, [metric, series]);
+  const chart = useMemo(() => buildShareLinesScale(series, metric), [metric, series]);
 
   if (series.length === 0) {
     return (
@@ -53,10 +35,7 @@ export function ReceiptShareLines({ series, metric, loading = false }: ReceiptSh
   }
 
   const { width, height, margin } = isMobile ? MOBILE_LAYOUT : DESKTOP_LAYOUT;
-  const plotWidth = width - margin.left - margin.right;
-  const plotHeight = height - margin.top - margin.bottom;
-  const xScale = (index: number) => margin.left + (index / (TEAM_SHARE_POSITION_GROUPS.length - 1)) * plotWidth;
-  const yScale = (value: number) => margin.top + plotHeight - (Math.min(value, chart.yMax) / chart.yMax) * plotHeight;
+  const { plotWidth, plotHeight, xScale, yScale } = shareLinesGeometry({ width, height, margin }, chart.yMax);
   const hovered = series.find((team) => team.team === hoveredTeam) ?? null;
 
   return (

@@ -5,7 +5,7 @@ import { buildDefenceRatingPoints, type DefencePlotMode } from "@/lib/data/defen
 import { buildTeamShareSeries, type TeamShareMetric, type TeamShareSourceRow } from "@/lib/data/receipt-share";
 import { buildHalvesPairingPoints, buildPlayerAttackComparisonPoints, buildPlayerAttackPoints, buildPlayerDefencePoints, canonicalPlayerName, PLAYER_ATTACK_COMPARISON_STATS, PLAYER_ATTACK_POSITIONS, PLAYER_ATTACK_STAT_COMPARISON_STATS, PLAYER_BACK_POSITIONS, PLAYER_EFFICIENCY_BASE_METRICS, PLAYER_EFFICIENCY_OUTPUT_METRICS, type HalvesPairingSort, type PlayerAttackComparisonStat, type PlayerAttackPosition, type PlayerEfficiencyBaseMetric, type PlayerEfficiencyOutputMetric, type PlayerGameWindow, type PlayerPlotMode } from "@/lib/data/player-attack";
 import { buildTeamPostMatchStatPoints, buildXPointsPlotPoints, type PostMatchTeamMetricWithRdr, type TeamPostMatchStatPoint } from "@/lib/data/post-match-team-metrics";
-import type { QuadrantLabels, TeamQuadrantPoint } from "@/lib/charts/scatter-layout";
+import type { QuadrantLabels, TeamQuadrantPoint, TeamQuadrantScatterProps } from "@/lib/charts/scatter-layout";
 import { FINALS_MAP } from "@/lib/data/constants";
 import { isUsablePlayerImageUrl, normalisePlayerImageUrl } from "@/lib/data/player-images";
 
@@ -1107,6 +1107,7 @@ export const PLOT_STATE_DEFAULTS = {
 };
 
 export interface PlotsModelInput {
+  teamLogos: Record<string, string>;
   competition: PlotCompetition;
   entity: string;
   teamSection: TeamSection;
@@ -1189,7 +1190,7 @@ const memo = <T,>(compute: () => T, _deps?: readonly unknown[]): T => compute();
  * /api/chart renderer so a PNG shows exactly what the page shows.
  */
 export function buildPlotsModel(input: PlotsModelInput) {
-  const { competition, entity, teamSection, playerSection, playerAttackPlot, playerEfficiencyBaseMetric, playerEfficiencyOutputMetric, playerEfficiencyStat2, playerEfficiencyView, playerComparisonXStat, playerComparisonYStat, playerFormStat, playerFormPerStat, playerStatsAggregation, playerTeamProportionXStat, playerTeamProportionYStat, playerVsTeamStat, playerVsTeamTeamStat, playerVsTeamPlayer, playerVarianceStat, halvesPairingStat, halvesPairingSort, playerPosition, playerPlotMode, playerMinimumMinutes, minimumGames, playerCupLeague, internationalCompetition, gameWindow, attackPlot, teamFormStat, teamFormPerStat, formWindow, minPriorGames, teamAttackXStat, teamAttackYStat, teamVarianceStat, teamEfficiencyBaseMetric, teamEfficiencyOutputMetric, teamEfficiencyView, teamDefenceXStat, teamDefenceYStat, teamDefenceEfficiencyBaseMetric, teamDefenceEfficiencyOutputMetric, teamDefenceEfficiencyView, defencePlot, teamOtherPlot, teamForStat, teamAgainstStat, teamShareMetric, mode, selectedTeam, year, round, proPlot, proMode, proYear, proRound, proGameWindow, rowsByYear, postMatchMetricsByYear, playerRowsByYear, teamShareRowsByYear, availableYears, cupAvailableYears, internationalAvailableYears, originAvailableYears, playerFaceImages, canAccessModelPlots } = input;
+  const { teamLogos, competition, entity, teamSection, playerSection, playerAttackPlot, playerEfficiencyBaseMetric, playerEfficiencyOutputMetric, playerEfficiencyStat2, playerEfficiencyView, playerComparisonXStat, playerComparisonYStat, playerFormStat, playerFormPerStat, playerStatsAggregation, playerTeamProportionXStat, playerTeamProportionYStat, playerVsTeamStat, playerVsTeamTeamStat, playerVsTeamPlayer, playerVarianceStat, halvesPairingStat, halvesPairingSort, playerPosition, playerPlotMode, playerMinimumMinutes, minimumGames, playerCupLeague, internationalCompetition, gameWindow, attackPlot, teamFormStat, teamFormPerStat, formWindow, minPriorGames, teamAttackXStat, teamAttackYStat, teamVarianceStat, teamEfficiencyBaseMetric, teamEfficiencyOutputMetric, teamEfficiencyView, teamDefenceXStat, teamDefenceYStat, teamDefenceEfficiencyBaseMetric, teamDefenceEfficiencyOutputMetric, teamDefenceEfficiencyView, defencePlot, teamOtherPlot, teamForStat, teamAgainstStat, teamShareMetric, mode, selectedTeam, year, round, proPlot, proMode, proYear, proRound, proGameWindow, rowsByYear, postMatchMetricsByYear, playerRowsByYear, teamShareRowsByYear, availableYears, cupAvailableYears, internationalAvailableYears, originAvailableYears, playerFaceImages, canAccessModelPlots } = input;
   const activeAvailableYears = competition === "cup" ? cupAvailableYears : competition === "international" ? internationalAvailableYears : competition === "origin" ? originAvailableYears : availableYears;
   const activeCompetitionQuery = competitionQuery(competition);
   const dataKey = (targetYear: string) => `${competition}:${targetYear}`;
@@ -1959,7 +1960,113 @@ export function buildPlotsModel(input: PlotsModelInput) {
   const playerPlotDisplayTitle = `${playerPlotTitle} ${year}${gameWindow !== null && !isPlayerForm ? ` · L${gameWindow}` : ""}`;
   const teamPlotDisplayTitle = `${teamPlotTitle} ${year}${gameWindow !== null && !isTeamForm ? ` · L${gameWindow}` : ""}`;
   const proPlotDisplayTitle = `${activeProPlot.title} ${proYear}${proGameWindow !== null ? ` · L${proGameWindow}` : ""}`;
-  return { activeAvailableYears, activeCompetitionQuery, dataKey, activeYearKey, roundOptions, proRoundOptions, selectedPlayerSeasonRows, selectedTeamSeasonRows, currentPlayerRows, competitionPlayerFaceImages, activePlayerFaceImages, currentTeamShareRows, currentPlayerPlotRows, currentRows, playerPlotPositions, playerPositionDisplay, playerPositionDisplayLower, playerVsTeamPlayerOptions, effectivePlayerVsTeamPlayer, teamFilterOptions, currentPostMatchMetrics, defencePoints, attackPoints, concededPoints, isAttack, isDefense, isOther, isAttackXPoints, isTeamForm, isTeamAttackEfficiency, isTeamVariance, teamEfficiencyShowsVolume, isTeamAttackStatComparison, isMatchupHeatmap, isAttackHeatmap, isTeamAttackEfficiencyHeatmap, isTeamDefenceEfficiencyHeatmap, isTeamEfficiencyHeatmap, isTeamPositionHeatmap, isTeamDefenceStatsConceded, isTeamDefenceEfficiency, teamDefenceEfficiencyShowsVolume, isRuckDominancePlot, isForVsAgainstPlot, isTeamSharePlot, isRoundByRound, activePlotView, isTeamStatsComparison, isTeamEfficiency, isDefenseXPoints, isXPoints, isModelPlot, teamAttackXMeta, effectiveTeamAttackYStat, teamAttackYMeta, teamAttackXHigherIsBetter, teamAttackYHigherIsBetter, teamForMeta, teamAgainstMeta, teamForHigherIsBetter, teamAgainstHigherIsBetter, teamForAgainstQuadrants, teamAttackQuadrants, activeTeamXStat, activeTeamYStat, isTeamSingleStat, effectiveTeamYStat, teamXValueSuffix, teamYValueSuffix, activeTeamXMeta, activeTeamYMeta, activeTeamXHigherIsBetter, activeTeamYHigherIsBetter, selectedModelStatLocked, modelPlotLocked, selectedModelStatName, activeTeamXDisplayName, activeTeamYDisplayName, activeTeamEfficiencyBaseMetric, activeTeamEfficiencyOutputMetric, activeTeamEfficiencyShowsVolume, teamDefenceQuadrants, teamEfficiencyUnit, teamEfficiencyYDecimals, playerUsesPer80, isPlayerEfficiency, isPlayerVariance, isPlayerForm, playerEfficiencyShowsVolume, playerEfficiencyHasStat2, playerEfficiencyUsesPer80, isPlayerTeamProportion, isPlayerVsTeam, isPlayerVsTeamSelected, isPlayerGameMode, playerMinimumGames, isPlayerStatsTotals, activePlayerComparisonXStat, activePlayerComparisonYStat, isPlayerSingleStat, effectivePlayerComparisonYStat, playerEfficiencyHigherIsBetter, playerEfficiencyStat2HigherIsBetter, playerComparisonXHigherIsBetter, playerComparisonYHigherIsBetter, playerComparisonXIsPtbSpeed, playerComparisonYIsPtbSpeed, playerComparisonXIsTackleEfficiency, playerComparisonYIsTackleEfficiency, playerComparisonXIsPassRunRatio, playerComparisonYIsPassRunRatio, playerComparisonQuadrants, playerEfficiencyUnit, playerEfficiencyMinYPadding, playerEfficiencyYDecimals, playerEfficiencyStat2Decimals, teamShareSeries, xPointsData, xPointsScatterPoints, teamModelStats, activeProPlot, proMetrics, proModelStats, proPlotPoints, proIsXPoints, proIsConceded, proIsContactDefense, proIsSingleAxis, proMetricName, proXAxisLabel, proYAxisLabel, playerAttackData, playerEfficiencyStat2Data, playerFormPoints, playerVariancePoints, playerAttackComparisonData, playerVsTeamPoints, playerDefenceData, halvesPairings, playerAttackPoints, playerAttackComparisonPoints, playerDefencePoints, playerPointImages, playerVsTeamPointImages, playerVariancePointImages, playerFormPointImages, teamFormPoints, points, teamVariancePoints, rawPlottedTeamPoints, plottedTeamPoints, teamScatterAriaLabel, teamXAxisLabel, teamYAxisLabel, teamXMetricLabel, teamYMetricLabel, teamGameRSquared, playerPlotTitle, teamPlotTitle, playerPlotDisplayTitle, teamPlotDisplayTitle, proPlotDisplayTitle };
+  const playerScatterProps: TeamQuadrantScatterProps = {
+    points: isPlayerVariance ? playerVariancePoints : isPlayerVsTeam ? playerVsTeamPoints : isPlayerForm ? playerFormPoints : playerSection === "Defense" ? playerDefencePoints : isPlayerEfficiency ? playerAttackPoints : playerAttackComparisonPoints,
+    teamLogos: {},
+    useLogos: false,
+    pointImages: isPlayerVariance ? playerVariancePointImages : isPlayerVsTeam ? playerVsTeamPointImages : isPlayerForm ? playerFormPointImages : playerPointImages,
+    searchEntityLabel: "players",
+    emptyMessage: isPlayerVariance ? `No ${playerPositionDisplayLower} have ${playerMinimumGames} qualifying games for a variance calculation.` : isPlayerVsTeam ? `No matched player and team games are available for ${effectivePlayerVsTeamPlayer === "All players" ? playerPositionDisplayLower : effectivePlayerVsTeamPlayer}.` : isPlayerForm ? `No ${playerPositionDisplayLower} have L${formWindow} plus ${minPriorGames} prior games this season.` : round !== "all" ? `No ${playerPositionDisplayLower} recorded a qualifying appearance in Round ${round}.` : `No ${playerPositionDisplayLower} have ${playerMinimumGames} qualifying games this season.`,
+    ariaLabel: isPlayerVariance
+                    ? `${playerPositionDisplay} ${playerVarianceStat.toLowerCase()} standard deviation dot plot`
+                    : isPlayerVsTeam
+                    ? `${effectivePlayerVsTeamPlayer === "All players" ? playerPositionDisplay : effectivePlayerVsTeamPlayer} player ${playerVsTeamStat.toLowerCase()} against team ${playerVsTeamTeamStat.toLowerCase()} scatter plot`
+                    : isPlayerForm
+                    ? `${playerPositionDisplay} ${playerFormStat.toLowerCase()} prior average against L${formWindow} form scatter plot`
+                    : playerSection === "Defense"
+                    ? `${playerPositionDisplay} tackles against tackle efficiency scatter plot`
+                    : isPlayerEfficiency
+                      ? playerEfficiencyShowsVolume
+                        ? `${playerPositionDisplay} ${playerEfficiencyOutputMetric.toLowerCase()} per ${playerEfficiencyUnit} efficiency against ${playerEfficiencyBaseMetric.toLowerCase()} volume scatter plot`
+                        : playerEfficiencyHasStat2
+                          ? `${playerPositionDisplay} ${playerEfficiencyOutputMetric.toLowerCase()} against ${playerEfficiencyStat2.toLowerCase()} per ${playerEfficiencyUnit} efficiency scatter plot`
+                          : `${playerPositionDisplay} ${playerEfficiencyOutputMetric.toLowerCase()} per ${playerEfficiencyUnit} efficiency dot plot`
+                      : isPlayerSingleStat
+                        ? `${playerPositionDisplay} ${activePlayerComparisonXStat.toLowerCase()} ${isPlayerTeamProportion ? "team proportion" : isPlayerStatsTotals ? "totals" : playerUsesPer80 ? "per 80 minutes" : "per qualifying game"} dot plot`
+                        : `${playerPositionDisplay} ${activePlayerComparisonXStat.toLowerCase()} against ${effectivePlayerComparisonYStat.toLowerCase()} ${isPlayerTeamProportion ? "team proportion" : isPlayerStatsTotals ? "totals" : playerUsesPer80 ? "per 80 minutes" : "per qualifying game"} scatter plot`,
+    xAxisLabel: withGameWindow(isPlayerVariance
+                    ? `${playerVarianceStat.toUpperCase()} STANDARD DEVIATION · LOWER IS BETTER →`
+                    : isPlayerVsTeam
+                    ? `TEAM ${playerVsTeamTeamStat.toUpperCase()} PER MATCH →`
+                    : isPlayerForm
+                    ? `PRIOR ${playerFormStat.toUpperCase()}${playerFormPerStat === "None" ? " PER GAME" : ` PER ${playerFormPerStat.toUpperCase()}`} →`
+                    : playerSection === "Defense"
+                    ? playerUsesPer80 ? "TACKLES PER 80 MINUTES · MORE →" : "TACKLES PER QUALIFYING GAME · MORE →"
+                    : isPlayerEfficiency
+                      ? `${playerEfficiencyOutputMetric.toUpperCase()} PER ${playerEfficiencyUnit.toUpperCase()} · ${playerEfficiencyHigherIsBetter ? "BETTER" : "WORSE"} →`
+                      : playerComparisonXIsPassRunRatio
+                        ? "PASS TO RUN RATIO · HIGHER →"
+                      : playerComparisonXIsPtbSpeed
+                        ? "PLAY-THE-BALL SPEED · AVERAGE SECONDS · FASTER ←"
+                      : playerComparisonXIsTackleEfficiency
+                        ? "TACKLE EFFICIENCY · % · BETTER →"
+                        : `${activePlayerComparisonXStat.toUpperCase()} ${isPlayerTeamProportion ? "TEAM SHARE · %" : isPlayerStatsTotals ? "TOTAL" : `PER ${playerUsesPer80 ? "80 MINUTES" : "QUALIFYING GAME"}`} →`, isPlayerForm ? null : gameWindow),
+    yAxisLabel: withGameWindow(isPlayerVariance ? "" : isPlayerVsTeam ? `PLAYER ${playerVsTeamStat.toUpperCase()} PER MATCH ↑` : isPlayerForm ? `L${formWindow} ${playerFormStat.toUpperCase()}${playerFormPerStat === "None" ? " PER GAME" : ` PER ${playerFormPerStat.toUpperCase()}`} ↑` : playerSection === "Defense" ? "TACKLE EFFICIENCY · BETTER ↑" : isPlayerSingleStat ? "" : isPlayerEfficiency ? playerEfficiencyHasStat2 ? `${playerEfficiencyStat2.toUpperCase()} PER ${playerEfficiencyUnit.toUpperCase()} · ${playerEfficiencyStat2HigherIsBetter ? "BETTER" : "WORSE"} ↑` : `${playerEfficiencyBaseMetric.toUpperCase()} PER ${playerEfficiencyUsesPer80 ? "80 MINUTES" : "QUALIFYING GAME"} · MORE ↑` : playerComparisonYIsPassRunRatio ? "PASS TO RUN RATIO · HIGHER ↑" : playerComparisonYIsPtbSpeed ? "PLAY-THE-BALL SPEED · AVERAGE SECONDS · SLOWER ↑" : playerComparisonYIsTackleEfficiency ? "TACKLE EFFICIENCY · % · BETTER ↑" : `${effectivePlayerComparisonYStat.toUpperCase()} ${isPlayerTeamProportion ? "TEAM SHARE · %" : isPlayerStatsTotals ? "TOTAL" : `PER ${playerUsesPer80 ? "80 MINUTES" : "QUALIFYING GAME"}`} ↑`, isPlayerForm ? null : gameWindow),
+    xMetricLabel: isPlayerVariance ? `${playerVarianceStat} SD` : isPlayerVsTeam ? `Team ${playerVsTeamTeamStat}` : isPlayerForm ? "Prior" : playerSection === "Defense" ? playerUsesPer80 ? "Tackles/80" : "Tackles/game" : isPlayerEfficiency ? `${playerEfficiencyOutputMetric}/${playerEfficiencyUnit}` : playerComparisonXIsPassRunRatio ? "Pass/run" : playerComparisonXIsPtbSpeed ? "PTB speed" : `${activePlayerComparisonXStat}${isPlayerTeamProportion ? " share" : isPlayerStatsTotals ? " total" : playerUsesPer80 ? "/80" : "/game"}`,
+    yMetricLabel: isPlayerVariance ? "" : isPlayerVsTeam ? `Player ${playerVsTeamStat}` : isPlayerForm ? `L${formWindow}` : playerSection === "Defense" ? "Tackle efficiency" : isPlayerEfficiency ? playerEfficiencyHasStat2 ? `${playerEfficiencyStat2}/${playerEfficiencyUnit}` : `${playerEfficiencyBaseMetric}/${playerEfficiencyUsesPer80 ? "80" : "game"}` : isPlayerSingleStat ? "" : playerComparisonYIsPassRunRatio ? "Pass/run" : playerComparisonYIsPtbSpeed ? "PTB speed" : `${effectivePlayerComparisonYStat}${isPlayerTeamProportion ? " share" : isPlayerStatsTotals ? " total" : playerUsesPer80 ? "/80" : "/game"}`,
+    xValueSuffix: isPlayerVariance ? playerVarianceStat === "Play-the-ball speed" ? "s" : "" : isPlayerVsTeam ? playerVsTeamTeamStat === "Possession" || playerVsTeamTeamStat === "Completion rate" ? "%" : playerVsTeamTeamStat === "PTB" ? "s" : "" : isPlayerForm ? playerFormStat === "Play-the-ball speed" && playerFormPerStat === "None" ? "s" : "" : isPlayerTeamProportion || playerComparisonXIsTackleEfficiency ? "%" : playerComparisonXIsPtbSpeed ? "s" : "",
+    yValueSuffix: isPlayerVariance ? "" : isPlayerVsTeam ? playerVsTeamStat === "Play-the-ball speed" ? "s" : "" : isPlayerForm ? playerFormStat === "Play-the-ball speed" && playerFormPerStat === "None" ? "s" : "" : playerSection === "Defense" || isPlayerTeamProportion || playerComparisonYIsTackleEfficiency ? "%" : playerComparisonYIsPtbSpeed ? "s" : "",
+    xValueDecimals: isPlayerVariance ? playerVarianceStat === "Play-the-ball speed" ? 2 : 1 : isPlayerVsTeam ? playerVsTeamTeamStat === "PTB" || playerVsTeamTeamStat === "Pass to run ratio" ? 2 : 1 : isPlayerForm ? playerFormStat === "Play-the-ball speed" && playerFormPerStat === "None" ? 2 : playerFormPerStat === "None" ? 1 : 2 : isPlayerEfficiency ? playerEfficiencyYDecimals : playerComparisonXIsPtbSpeed || playerComparisonXIsPassRunRatio ? 2 : playerComparisonXIsTackleEfficiency ? 1 : isPlayerStatsTotals ? 0 : 1,
+    yValueDecimals: isPlayerVsTeam ? playerVsTeamStat === "Play-the-ball speed" || playerVsTeamStat === "Pass to run ratio" ? 2 : 1 : isPlayerForm ? playerFormStat === "Play-the-ball speed" && playerFormPerStat === "None" ? 2 : playerFormPerStat === "None" ? 1 : 2 : playerSection === "Defense" ? 1 : isPlayerEfficiency ? playerEfficiencyHasStat2 ? playerEfficiencyStat2Decimals : 1 : playerComparisonYIsPtbSpeed || playerComparisonYIsPassRunRatio ? 2 : playerComparisonYIsTackleEfficiency ? 1 : isPlayerStatsTotals ? 0 : 1,
+    xHigherIsBetter: isPlayerVariance ? false : isPlayerForm || playerSection !== "Attack" || (isPlayerVsTeam ? teamStatHigherIsBetter(playerVsTeamTeamStat, false) : isPlayerEfficiency ? playerEfficiencyHigherIsBetter : playerComparisonXHigherIsBetter),
+    yHigherIsBetter: playerSection !== "Attack" || (isPlayerVsTeam ? !LOWER_IS_BETTER_STATS.has(playerVsTeamStat) : isPlayerEfficiency ? playerEfficiencyHasStat2 ? playerEfficiencyStat2HigherIsBetter : true : playerComparisonYHigherIsBetter),
+    quadrants: isPlayerVsTeam ? comparisonQuadrants(`Team ${playerVsTeamTeamStat}`, `Player ${playerVsTeamStat}`, "", teamStatHigherIsBetter(playerVsTeamTeamStat, false)) : playerSection === "Defense" ? PLAYER_TACKLE_QUADRANTS : isPlayerEfficiency ? playerEfficiencyHasStat2 ? comparisonQuadrants(playerEfficiencyOutputMetric, playerEfficiencyStat2, " efficiency", playerEfficiencyHigherIsBetter) : PLAYER_EFFICIENCY_QUADRANTS : playerComparisonQuadrants,
+    minXPadding: isPlayerVariance ? 0.1 : isPlayerEfficiency ? playerEfficiencyMinYPadding : isPlayerTeamProportion ? 0.5 : 1,
+    minYPadding: playerSection === "Defense" ? 2 : isPlayerEfficiency && playerEfficiencyShowsVolume ? 1 : isPlayerEfficiency && playerEfficiencyHasStat2 ? playerEfficiencyStat2.includes("metres") ? 0.2 : 0.01 : isPlayerEfficiency ? playerEfficiencyMinYPadding : isPlayerTeamProportion ? 0.5 : 1,
+    singleAxis: isPlayerForm || isPlayerVsTeam ? false : isPlayerSingleStat,
+    comparisonLine: isPlayerForm,
+    comparisonHigherIsBetter: !LOWER_IS_BETTER_STATS.has(playerFormStat),
+    uniformPointColor: isPlayerVsTeam || (!isPlayerVariance && !isPlayerForm && playerPlotMode === "games"),
+  };
+
+  const teamScatterProps: TeamQuadrantScatterProps = {
+    points: plottedTeamPoints,
+    teamLogos: teamLogos,
+    ariaLabel: teamScatterAriaLabel,
+    xAxisLabel: withGameWindow(teamXAxisLabel, isTeamForm ? null : gameWindow),
+    yAxisLabel: withGameWindow(teamYAxisLabel, isTeamForm ? null : gameWindow),
+    xMetricLabel: teamXMetricLabel,
+    yMetricLabel: teamYMetricLabel,
+    xValueSuffix: isTeamVariance && (teamVarianceStat === "Possession" || teamVarianceStat === "Completion rate") ? "%" : teamXValueSuffix,
+    yValueSuffix: teamYValueSuffix,
+    xValueDecimals: isTeamVariance ? teamVarianceStat === "PTB" || teamVarianceStat === "Pass to run ratio" ? 2 : 1 : isTeamForm ? teamFormPerStat === "None" ? 1 : 2 : isTeamEfficiency ? teamEfficiencyYDecimals : isForVsAgainstPlot && teamForStat === "PTB" ? 2 : isTeamStatsComparison && activeTeamXStat === "PTB" ? 2 : 1,
+    yValueDecimals: isTeamForm ? teamFormPerStat === "None" ? 1 : 2 : isForVsAgainstPlot && teamAgainstStat === "PTB" ? 2 : isTeamStatsComparison && effectiveTeamYStat === "PTB" ? 2 : 1,
+    comparisonLine: isXPoints || isTeamForm,
+    comparisonHigherIsBetter: !LOWER_IS_BETTER_STATS.has(teamFormStat),
+    rSquared: teamGameRSquared,
+    colorByQuadrant: isAttack || isTeamDefenceStatsConceded || isTeamDefenceEfficiency || isForVsAgainstPlot,
+    uniformPointColor: !isTeamVariance && !isTeamForm && mode === "games",
+    xHigherIsBetter: isTeamVariance ? false : isTeamForm || isXPoints || isRuckDominancePlot || isTeamAttackEfficiency || (isForVsAgainstPlot && teamForHigherIsBetter) || (isTeamStatsComparison && activeTeamXHigherIsBetter),
+    yHigherIsBetter: isForVsAgainstPlot ? teamAgainstHigherIsBetter : isTeamStatsComparison ? activeTeamYHigherIsBetter : true,
+    quadrants: isXPoints ? XPOINTS_QUADRANTS : isForVsAgainstPlot ? teamForAgainstQuadrants : isTeamDefenceEfficiency ? DEFENSIVE_EFFICIENCY_QUADRANTS : isTeamAttackEfficiency ? PLAYER_EFFICIENCY_QUADRANTS : isTeamDefenceStatsConceded ? teamDefenceQuadrants : isAttack ? teamAttackQuadrants : DEFENCE_QUADRANTS,
+    minXPadding: isTeamVariance ? 0.1 : isXPoints ? 2 : isForVsAgainstPlot ? teamForMeta.minPadding : isTeamEfficiency ? activeTeamEfficiencyOutputMetric.includes("metres") ? 0.2 : 0.01 : isTeamStatsComparison ? activeTeamXMeta.minPadding : 2,
+    minYPadding: isXPoints ? 2 : isForVsAgainstPlot ? teamAgainstMeta.minPadding : isTeamEfficiency && activeTeamEfficiencyShowsVolume ? 1 : isTeamEfficiency ? activeTeamEfficiencyOutputMetric.includes("metres") ? 0.2 : 0.01 : isTeamStatsComparison ? activeTeamYMeta.minPadding : 3,
+    singleAxis: isTeamForm ? false : isTeamSingleStat,
+  };
+
+  const proScatterProps: TeamQuadrantScatterProps = {
+    points: proPlotPoints,
+    teamLogos: teamLogos,
+    emptyMessage: "No model data is available for this selection.",
+    ariaLabel: `${activeProPlot.title} ${proIsSingleAxis ? "dot" : "scatter"} plot`,
+    xAxisLabel: withGameWindow(proXAxisLabel, proGameWindow),
+    yAxisLabel: withGameWindow(proYAxisLabel, proGameWindow),
+    xMetricLabel: proIsXPoints ? proIsConceded ? "Actual points conceded" : "xPoints" : proIsContactDefense ? "Contact disruptions allowed" : proMetricName,
+    yMetricLabel: proIsXPoints ? proIsConceded ? "xPoints conceded" : "Actual points" : proIsContactDefense ? "Line Defense Rating" : "",
+    xValueDecimals: 1,
+    yValueDecimals: 1,
+    comparisonLine: proIsXPoints,
+    colorByQuadrant: proIsXPoints || proIsContactDefense,
+    uniformPointColor: proMode === "games",
+    xHigherIsBetter: !proIsConceded && !proIsContactDefense && proPlot !== "ptb-rating",
+    yHigherIsBetter: !proIsConceded,
+    quadrants: proIsConceded ? XPOINTS_CONCEDED_QUADRANTS : proIsXPoints ? XPOINTS_QUADRANTS : proIsContactDefense ? DEFENCE_QUADRANTS : comparisonQuadrants(proMetricName, proMetricName),
+    minXPadding: proIsXPoints || proIsContactDefense ? 2 : 1,
+    minYPadding: proIsXPoints || proIsContactDefense ? 2 : 1,
+    singleAxis: proIsSingleAxis,
+  };
+
+  return { playerScatterProps, teamScatterProps, proScatterProps, activeAvailableYears, activeCompetitionQuery, dataKey, activeYearKey, roundOptions, proRoundOptions, selectedPlayerSeasonRows, selectedTeamSeasonRows, currentPlayerRows, competitionPlayerFaceImages, activePlayerFaceImages, currentTeamShareRows, currentPlayerPlotRows, currentRows, playerPlotPositions, playerPositionDisplay, playerPositionDisplayLower, playerVsTeamPlayerOptions, effectivePlayerVsTeamPlayer, teamFilterOptions, currentPostMatchMetrics, defencePoints, attackPoints, concededPoints, isAttack, isDefense, isOther, isAttackXPoints, isTeamForm, isTeamAttackEfficiency, isTeamVariance, teamEfficiencyShowsVolume, isTeamAttackStatComparison, isMatchupHeatmap, isAttackHeatmap, isTeamAttackEfficiencyHeatmap, isTeamDefenceEfficiencyHeatmap, isTeamEfficiencyHeatmap, isTeamPositionHeatmap, isTeamDefenceStatsConceded, isTeamDefenceEfficiency, teamDefenceEfficiencyShowsVolume, isRuckDominancePlot, isForVsAgainstPlot, isTeamSharePlot, isRoundByRound, activePlotView, isTeamStatsComparison, isTeamEfficiency, isDefenseXPoints, isXPoints, isModelPlot, teamAttackXMeta, effectiveTeamAttackYStat, teamAttackYMeta, teamAttackXHigherIsBetter, teamAttackYHigherIsBetter, teamForMeta, teamAgainstMeta, teamForHigherIsBetter, teamAgainstHigherIsBetter, teamForAgainstQuadrants, teamAttackQuadrants, activeTeamXStat, activeTeamYStat, isTeamSingleStat, effectiveTeamYStat, teamXValueSuffix, teamYValueSuffix, activeTeamXMeta, activeTeamYMeta, activeTeamXHigherIsBetter, activeTeamYHigherIsBetter, selectedModelStatLocked, modelPlotLocked, selectedModelStatName, activeTeamXDisplayName, activeTeamYDisplayName, activeTeamEfficiencyBaseMetric, activeTeamEfficiencyOutputMetric, activeTeamEfficiencyShowsVolume, teamDefenceQuadrants, teamEfficiencyUnit, teamEfficiencyYDecimals, playerUsesPer80, isPlayerEfficiency, isPlayerVariance, isPlayerForm, playerEfficiencyShowsVolume, playerEfficiencyHasStat2, playerEfficiencyUsesPer80, isPlayerTeamProportion, isPlayerVsTeam, isPlayerVsTeamSelected, isPlayerGameMode, playerMinimumGames, isPlayerStatsTotals, activePlayerComparisonXStat, activePlayerComparisonYStat, isPlayerSingleStat, effectivePlayerComparisonYStat, playerEfficiencyHigherIsBetter, playerEfficiencyStat2HigherIsBetter, playerComparisonXHigherIsBetter, playerComparisonYHigherIsBetter, playerComparisonXIsPtbSpeed, playerComparisonYIsPtbSpeed, playerComparisonXIsTackleEfficiency, playerComparisonYIsTackleEfficiency, playerComparisonXIsPassRunRatio, playerComparisonYIsPassRunRatio, playerComparisonQuadrants, playerEfficiencyUnit, playerEfficiencyMinYPadding, playerEfficiencyYDecimals, playerEfficiencyStat2Decimals, teamShareSeries, xPointsData, xPointsScatterPoints, teamModelStats, activeProPlot, proMetrics, proModelStats, proPlotPoints, proIsXPoints, proIsConceded, proIsContactDefense, proIsSingleAxis, proMetricName, proXAxisLabel, proYAxisLabel, playerAttackData, playerEfficiencyStat2Data, playerFormPoints, playerVariancePoints, playerAttackComparisonData, playerVsTeamPoints, playerDefenceData, halvesPairings, playerAttackPoints, playerAttackComparisonPoints, playerDefencePoints, playerPointImages, playerVsTeamPointImages, playerVariancePointImages, playerFormPointImages, teamFormPoints, points, teamVariancePoints, rawPlottedTeamPoints, plottedTeamPoints, teamScatterAriaLabel, teamXAxisLabel, teamYAxisLabel, teamXMetricLabel, teamYMetricLabel, teamGameRSquared, playerPlotTitle, teamPlotTitle, playerPlotDisplayTitle, teamPlotDisplayTitle, proPlotDisplayTitle };
 }
 
 export type PlotsModel = ReturnType<typeof buildPlotsModel>;

@@ -211,6 +211,36 @@ export function zoomDomain(domain: [number, number], center: number, zoom: numbe
  * Inputs that shape the scatter geometry: the subset of the chart's props the
  * layout depends on.
  */
+export interface TeamQuadrantScatterProps {
+  points: TeamQuadrantPoint[];
+  teamLogos: Record<string, string>;
+  ariaLabel: string;
+  xAxisLabel: string;
+  yAxisLabel: string;
+  xMetricLabel: string;
+  yMetricLabel: string;
+  xValueSuffix?: string;
+  yValueSuffix?: string;
+  xValueDecimals?: number;
+  yValueDecimals?: number;
+  xHigherIsBetter: boolean;
+  yHigherIsBetter?: boolean;
+  quadrants: QuadrantLabels;
+  minXPadding?: number;
+  minYPadding?: number;
+  useLogos?: boolean;
+  emptyMessage?: string;
+  pointImages?: Record<string, string>;
+  searchEntityLabel?: "players" | "teams";
+  colorByQuadrant?: boolean;
+  uniformPointColor?: boolean;
+  comparisonLine?: boolean;
+  comparisonHigherIsBetter?: boolean;
+  rSquared?: number | null;
+  singleAxis?: boolean;
+  showQuadrantLabels?: boolean;
+}
+
 export interface ScatterLayoutOptions {
   xHigherIsBetter: boolean;
   yHigherIsBetter?: boolean;

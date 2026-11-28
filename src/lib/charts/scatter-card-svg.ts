@@ -170,3 +170,12 @@ export function renderScatterCardSvg({
     return parts.join("");
   });
 }
+
+/** Marker image URLs (player faces, team logos) the chart will draw, for prefetching. */
+export function scatterImageUrls(chartProps: ScatterChartProps): string[] {
+  const chart = scatterDomains(chartProps.points, chartProps);
+  if (!chart) return [];
+  const layout = buildScatterLayout(chartProps.points, chartProps, chart, { isMobile: false, zoom: 1, panX: 0, panY: 0, selectedPointId: null });
+  const urls = layout.pointGroups.map((group) => scatterPointStyle(group, layout, chart, chartProps, { active: false }).imageUrl);
+  return [...new Set(urls.filter((url): url is string => Boolean(url)))];
+}

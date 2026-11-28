@@ -17,41 +17,13 @@ import {
   ZOOM_LEVELS,
   zoomDomain,
   type PlotDragState,
+  type TeamQuadrantScatterProps,
   type QuadrantLabels,
   type TeamQuadrantPoint,
 } from "@/lib/charts/scatter-layout";
 
 export type { QuadrantLabels, TeamQuadrantPoint };
 
-interface TeamQuadrantScatterProps {
-  points: TeamQuadrantPoint[];
-  teamLogos: Record<string, string>;
-  ariaLabel: string;
-  xAxisLabel: string;
-  yAxisLabel: string;
-  xMetricLabel: string;
-  yMetricLabel: string;
-  xValueSuffix?: string;
-  yValueSuffix?: string;
-  xValueDecimals?: number;
-  yValueDecimals?: number;
-  xHigherIsBetter: boolean;
-  yHigherIsBetter?: boolean;
-  quadrants: QuadrantLabels;
-  minXPadding?: number;
-  minYPadding?: number;
-  useLogos?: boolean;
-  emptyMessage?: string;
-  pointImages?: Record<string, string>;
-  searchEntityLabel?: "players" | "teams";
-  colorByQuadrant?: boolean;
-  uniformPointColor?: boolean;
-  comparisonLine?: boolean;
-  comparisonHigherIsBetter?: boolean;
-  rSquared?: number | null;
-  singleAxis?: boolean;
-  showQuadrantLabels?: boolean;
-}
 
 export function TeamQuadrantScatter({
   points,

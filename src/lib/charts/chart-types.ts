@@ -16,6 +16,9 @@ import { imageDataUri } from "@/lib/plots/remote-images";
 import { fetchPlayerImages, fetchPlayerStats, fetchTeamStats, type StatsCompetition } from "@/lib/supabase/queries";
 import { renderBarCardSvg } from "./chart-card-svg";
 import { renderHalvesCardSvg } from "./halves-card-svg";
+import { archetypesChartType } from "./archetypes-chart-type";
+import { heatmapChartType } from "./heatmap-chart-type";
+import { shareChartType } from "./share-chart-type";
 import {
   ChartNotFoundError,
   ChartParamError,
@@ -32,7 +35,7 @@ import {
   type ChartContext,
   type ChartType,
 } from "./chart-param-utils";
-import { plotChartType } from "./plot-chart-type";
+import { plotChartType, SCATTER_VIEWS } from "./plot-chart-type";
 
 export { ChartNotFoundError, ChartParamError, type ChartContext };
 
@@ -151,8 +154,43 @@ const halves: ChartType<HalvesOptions> = {
   },
 };
 
+/**
+ * Plots dropdown views that have their own chart type: type=plot&view=<id>
+ * forwards to that type with the view's fixed settings, so every view on the
+ * page works as type=plot&view=<id>.
+ */
+const PLOT_VIEW_FORWARDS: Record<string, { type: string; preset: Record<string, string> }> = {
+  player_round_by_round: { type: "round_by_round", preset: { entity: "player" } },
+  team_round_by_round: { type: "round_by_round", preset: { entity: "team" } },
+  player_combinations_halves: { type: "halves", preset: {} },
+  team_attack_heatmap: { type: "heatmap", preset: { direction: "for", efficiency: "0" } },
+  team_defense_heatmap: { type: "heatmap", preset: { direction: "against", efficiency: "0" } },
+  team_attack_efficiency_heatmap: { type: "heatmap", preset: { direction: "for", efficiency: "1" } },
+  team_defense_efficiency_heatmap: { type: "heatmap", preset: { direction: "against", efficiency: "1" } },
+  team_context_position_share: { type: "share", preset: {} },
+};
+
+interface ForwardedOptions { type: ChartType<unknown>; options: unknown }
+
+const plot: ChartType<ForwardedOptions> = {
+  parse(params, context) {
+    const view = params.get("view")?.toLowerCase().replace(/[^a-z0-9]+/g, "_") ?? "";
+    if (!view) throw new ChartParamError(`view is required: ${[...SCATTER_VIEWS, ...Object.keys(PLOT_VIEW_FORWARDS)].join(", ")}`);
+    const forward = PLOT_VIEW_FORWARDS[view];
+    if (!forward) return { type: plotChartType as ChartType<unknown>, options: plotChartType.parse(params, context) };
+    const forwarded = new URLSearchParams(params);
+    for (const [name, value] of Object.entries(forward.preset)) forwarded.set(name, value);
+    const type = chartTypes[forward.type] as ChartType<unknown>;
+    return { type, options: type.parse(forwarded, context) };
+  },
+  render: ({ type, options }, size, context) => type.render(options, size, context),
+};
+
 export const chartTypes: Record<string, ChartType<never>> = {
   round_by_round: roundByRound as ChartType<never>,
   halves: halves as ChartType<never>,
-  plot: plotChartType as ChartType<never>,
+  heatmap: heatmapChartType as ChartType<never>,
+  share: shareChartType as ChartType<never>,
+  archetypes: archetypesChartType as ChartType<never>,
+  plot: plot as ChartType<never>,
 };

@@ -8,8 +8,8 @@ export const FONT_FAMILY = "Geist";
 
 /** Mirrors the `--color-nrl-*` tokens in src/app/globals.css. */
 export const themes = {
-  dark: { background: "#111832", foreground: "#f5f7ff", muted: "#9aa4bf", line: "#2a3356", accent: "#00f58a" },
-  light: { background: "#ecf1fb", foreground: "#111418", muted: "#2f3642", line: "#b9c7e3", accent: "#00b765" },
+  dark: { background: "#111832", panel2: "#18213c", page: "#111733", foreground: "#f5f7ff", muted: "#9aa4bf", line: "#2a3356", accent: "#00f58a" },
+  light: { background: "#ecf1fb", panel2: "#e3ebf8", page: "#c9d1de", foreground: "#111418", muted: "#2f3642", line: "#b9c7e3", accent: "#00b765" },
 } as const;
 
 export type ChartTheme = keyof typeof themes;

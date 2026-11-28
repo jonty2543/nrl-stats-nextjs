@@ -2,26 +2,26 @@
 
 import { useEffect, useId, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { PLAYER_SILHOUETTE_SRC } from "@/components/ui/player-image-with-fallback";
-import { singleAxisHeatColor } from "@/lib/data/heat-colors";
+import {
+  buildScatterLayout,
+  formatRoundLabel,
+  formatTick,
+  normalise,
+  scatterDomains,
+  scatterPointStyle,
+  SCATTER_COMPARISON_LINE,
+  SCATTER_HEAT_HIGH,
+  SCATTER_HEAT_LOW,
+  SCATTER_HEAT_MID,
+  SCATTER_MEAN_LINE,
+  ZOOM_LEVELS,
+  zoomDomain,
+  type PlotDragState,
+  type QuadrantLabels,
+  type TeamQuadrantPoint,
+} from "@/lib/charts/scatter-layout";
 
-export interface TeamQuadrantPoint {
-  id: string;
-  team: string;
-  year: string;
-  roundLabel: string;
-  opponent: string | null;
-  games: number;
-  xValue: number;
-  yValue: number;
-  detail: string;
-}
-
-export interface QuadrantLabels {
-  topLeft: [string, string];
-  topRight: [string, string];
-  bottomLeft: [string, string];
-  bottomRight: [string, string];
-}
+export type { QuadrantLabels, TeamQuadrantPoint };
 
 interface TeamQuadrantScatterProps {
   points: TeamQuadrantPoint[];
@@ -51,193 +51,6 @@ interface TeamQuadrantScatterProps {
   rSquared?: number | null;
   singleAxis?: boolean;
   showQuadrantLabels?: boolean;
-}
-
-const DESKTOP_LAYOUT = {
-  width: 900,
-  height: 580,
-  margin: { top: 54, right: 34, bottom: 128, left: 82 },
-} as const;
-const MOBILE_LAYOUT = {
-  width: 700,
-  height: 820,
-  margin: { top: 72, right: 28, bottom: 148, left: 112 },
-} as const;
-const ZOOM_LEVELS = [1, 1.35, 1.75, 2.25, 3] as const;
-
-interface PlotDragState {
-  pointerId: number;
-  startClientX: number;
-  startClientY: number;
-  startXDomain: [number, number];
-  startYDomain: [number, number];
-  viewBoxScaleX: number;
-  viewBoxScaleY: number;
-}
-
-interface PointGroup {
-  key: string;
-  points: TeamQuadrantPoint[];
-  xValue: number;
-  yValue: number;
-  stackIndex?: number;
-  stackSize?: number;
-}
-
-function mean(values: number[]): number {
-  return values.reduce((sum, value) => sum + value, 0) / Math.max(values.length, 1);
-}
-
-function normalise(value: string): string {
-  return value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-}
-
-const TEAM_LOGO_ALIASES: Record<string, string[]> = {
-  "sea eagles": ["manly sea eagles", "manly warringah sea eagles"],
-  "wm seagulls": ["wynnum manly seagulls", "wynnum manly"],
-  bulldogs: ["canterbury bulldogs", "canterbury bankstown bulldogs"],
-  eels: ["parramatta eels"],
-  panthers: ["penrith panthers"],
-  rabbitohs: ["south sydney rabbitohs"],
-  dragons: ["st george illawarra dragons", "st george dragons"],
-  roosters: ["sydney roosters", "eastern suburbs roosters"],
-  warriors: ["new zealand warriors"],
-  tigers: ["wests tigers"],
-  dolphins: ["the dolphins"],
-};
-
-function formatRoundLabel(value: string): string {
-  const label = value.trim();
-  return /^\d+$/.test(label) ? `Rd${label}` : label;
-}
-
-function logoFor(team: string, logos: Record<string, string>): string | null {
-  const key = normalise(team);
-  const direct = logos[team] ?? logos[key] ?? logos[team.toLowerCase()];
-  if (direct) return direct;
-
-  for (const alias of TEAM_LOGO_ALIASES[key] ?? []) {
-    const logo = logos[alias] ?? logos[normalise(alias)];
-    if (logo) return logo;
-  }
-
-  return Object.entries(logos).find(([logoKey]) => normalise(logoKey).includes(key))?.[1] ?? null;
-}
-
-function ticks(min: number, max: number, count = 5): number[] {
-  return Array.from({ length: count }, (_, index) => min + ((max - min) * index) / (count - 1));
-}
-
-function integerTicks(min: number, max: number, count: number): number[] {
-  const start = Math.ceil(min);
-  const end = Math.floor(max);
-  if (end <= start) return [Math.round((min + max) / 2)];
-  const tickCount = Math.min(count, end - start + 1);
-  return [...new Set(ticks(start, end, tickCount).map(Math.round))];
-}
-
-function preferredTicks(min: number, max: number, count = 5): number[] {
-  const integerCount = Math.floor(max) - Math.ceil(min) + 1;
-  return integerCount >= 3 ? integerTicks(min, max, count) : ticks(min, max, count);
-}
-
-function formatTick(value: number, decimals: number): string {
-  return value.toFixed(Number.isInteger(value) ? 0 : decimals);
-}
-
-function dataPadding(values: number[], flatFallback: number): number {
-  const minimum = Math.min(...values);
-  const maximum = Math.max(...values);
-  const range = maximum - minimum;
-  return range > 0 ? range * 0.1 : Math.max(Math.abs(minimum) * 0.1, flatFallback);
-}
-
-function paddedMinimum(values: number[], padding: number): number {
-  const minimum = Math.min(...values);
-  return minimum < 0 ? minimum - padding : Math.max(0, minimum - padding);
-}
-
-function groupNearbyPoints(
-  points: TeamQuadrantPoint[],
-  xScale: (value: number) => number,
-  yScale: (value: number) => number,
-  overlapDistance: number
-): PointGroup[] {
-  const visited = new Set<number>();
-  const groups: PointGroup[] = [];
-
-  points.forEach((point, pointIndex) => {
-    if (visited.has(pointIndex)) return;
-    const indexes = [pointIndex];
-    visited.add(pointIndex);
-
-    for (let cursor = 0; cursor < indexes.length; cursor += 1) {
-      const current = points[indexes[cursor]];
-      const currentX = xScale(current.xValue);
-      const currentY = yScale(current.yValue);
-      points.forEach((candidate, candidateIndex) => {
-        if (visited.has(candidateIndex)) return;
-        const distance = Math.hypot(xScale(candidate.xValue) - currentX, yScale(candidate.yValue) - currentY);
-        if (distance <= overlapDistance) {
-          visited.add(candidateIndex);
-          indexes.push(candidateIndex);
-        }
-      });
-    }
-
-    const groupedPoints = indexes.map((index) => points[index]);
-    groups.push({
-      key: groupedPoints.map((groupedPoint) => groupedPoint.id).sort().join("|"),
-      points: groupedPoints,
-      xValue: mean(groupedPoints.map((groupedPoint) => groupedPoint.xValue)),
-      yValue: mean(groupedPoints.map((groupedPoint) => groupedPoint.yValue)),
-    });
-  });
-
-  return groups;
-}
-
-function stackNearbyPoints(
-  points: TeamQuadrantPoint[],
-  xScale: (value: number) => number,
-  overlapDistance: number
-): PointGroup[] {
-  const stacks: Array<{ anchorX: number; anchorValue: number; points: TeamQuadrantPoint[] }> = [];
-  const sortedPoints = [...points].sort((left, right) => xScale(left.xValue) - xScale(right.xValue));
-
-  for (const point of sortedPoints) {
-    const pointX = xScale(point.xValue);
-    const closestStack = stacks
-      .map((stack) => ({ stack, distance: Math.abs(pointX - stack.anchorX) }))
-      .filter(({ distance }) => distance <= overlapDistance)
-      .sort((left, right) => left.distance - right.distance)[0]?.stack;
-
-    if (closestStack) {
-      closestStack.points.push(point);
-    } else {
-      stacks.push({ anchorX: pointX, anchorValue: point.xValue, points: [point] });
-    }
-  }
-
-  return stacks.flatMap(({ anchorValue: stackXValue, points: stack }) => {
-    const orderedStack = [...stack].sort((left, right) => right.xValue - left.xValue || left.team.localeCompare(right.team));
-    const stackSize = orderedStack.length;
-    return orderedStack.map((point, stackIndex): PointGroup => ({
-      key: point.id,
-      points: [point],
-      xValue: stackXValue,
-      yValue: 0,
-      stackIndex,
-      stackSize,
-    }));
-  });
-}
-
-function zoomDomain(domain: [number, number], center: number, zoom: number): [number, number] {
-  if (zoom <= 1) return domain;
-  const width = (domain[1] - domain[0]) / zoom;
-  const minimum = Math.min(Math.max(center - width / 2, domain[0]), domain[1] - width);
-  return [minimum, minimum + width];
 }
 
 export function TeamQuadrantScatter({
@@ -307,101 +120,24 @@ export function TeamQuadrantScatter({
   const panX = !singleAxis && zoomState.pointsKey === pointsKey ? zoomState.panX : 0;
   const panY = !singleAxis && zoomState.pointsKey === pointsKey ? zoomState.panY : 0;
   const zoom = ZOOM_LEVELS[zoomIndex];
-  const chart = useMemo(() => {
-    if (points.length === 0) return null;
-    const xValues = points.map((point) => point.xValue);
-    const yValues = singleAxis ? points.map(() => 0) : points.map((point) => point.yValue);
-    const xMean = mean(xValues);
-    const yMean = mean(yValues);
-    const xPadding = dataPadding(xValues, minXPadding);
-    const yPadding = dataPadding(yValues, minYPadding);
-    if (comparisonLine) {
-      const combined = [...xValues, ...yValues];
-      const padding = dataPadding(combined, Math.max(minXPadding, minYPadding));
-      const domain = [paddedMinimum(combined, padding), Math.max(...combined) + padding] as [number, number];
-      return { xMean, yMean, xDomain: domain, yDomain: domain };
-    }
-    return {
-      xMean,
-      yMean,
-      xDomain: [paddedMinimum(xValues, xPadding), Math.max(...xValues) + xPadding] as [number, number],
-      yDomain: singleAxis
-        ? [-1, 1] as [number, number]
-        : [paddedMinimum(yValues, yPadding), Math.max(...yValues) + yPadding] as [number, number],
-    };
-  }, [comparisonLine, minXPadding, minYPadding, points, singleAxis]);
+  const layoutOptions = { xHigherIsBetter, yHigherIsBetter, minXPadding, minYPadding, useLogos, pointImages, teamLogos, colorByQuadrant, uniformPointColor, comparisonLine, comparisonHigherIsBetter, singleAxis };
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputed only when the inputs that shape the domains change
+  const chart = useMemo(() => scatterDomains(points, layoutOptions), [comparisonLine, minXPadding, minYPadding, points, singleAxis]);
 
   if (!chart) {
     return <div className="grid min-h-96 place-items-center text-sm text-nrl-muted">{emptyMessage}</div>;
   }
 
-  const layout = isMobile ? MOBILE_LAYOUT : DESKTOP_LAYOUT;
-  const { width, margin } = layout;
-  const pointOverflow = isMobile ? 31 : 23;
-  const plotWidth = width - margin.left - margin.right;
-  const xPlotLeft = singleAxis ? margin.right : margin.left;
-  const xPlotWidth = singleAxis ? width - margin.right * 2 : plotWidth;
-  const xScaleLeft = singleAxis ? xPlotLeft + pointOverflow : xPlotLeft;
-  const xScaleWidth = singleAxis ? xPlotWidth - pointOverflow * 2 : xPlotWidth;
-  const xDomain = zoomDomain(chart.xDomain, chart.xMean + panX, zoom);
-  const yDomain = singleAxis ? chart.yDomain : zoomDomain(chart.yDomain, chart.yMean + panY, zoom);
-  const xTicks = singleAxis ? integerTicks(xDomain[0], xDomain[1], isMobile ? 2 : 3) : preferredTicks(xDomain[0], xDomain[1]);
-  const yTicks = singleAxis ? [] : preferredTicks(yDomain[0], yDomain[1]);
-  const xScale = (value: number) => {
-    const rawRatio = (value - xDomain[0]) / (xDomain[1] - xDomain[0]);
-    const ratio = singleAxis ? Math.max(0, Math.min(1, rawRatio)) : rawRatio;
-    return xScaleLeft + (xHigherIsBetter ? ratio : 1 - ratio) * xScaleWidth;
-  };
-  const showTeamLogos = useLogos && points.length <= 28;
-  const usesLargeMarkers = Boolean(pointImages) || showTeamLogos;
-  const singleAxisGroups = singleAxis
-    ? stackNearbyPoints(points, xScale, usesLargeMarkers ? isMobile ? 56 : 38 : isMobile ? 18 : 10)
-    : [];
-  const singleAxisGroupXs = singleAxisGroups.map((group) => xScale(group.xValue));
-  const leftEdgeStackX = Math.min(...singleAxisGroupXs);
-  const rightEdgeStackX = Math.max(...singleAxisGroupXs);
-  const maxStackSize = Math.max(1, ...singleAxisGroups.map((group) => group.stackSize ?? 1));
-  const singleAxisMaximumPlotHeight = layout.height - margin.top - margin.bottom;
-  const stackPadding = usesLargeMarkers ? isMobile ? 34 : 24 : isMobile ? 16 : 12;
-  const maximumStackGap = usesLargeMarkers ? isMobile ? 50 : 36 : isMobile ? 11 : 8;
-  const densestStackGap = maxStackSize > 1
-    ? Math.min(maximumStackGap, (singleAxisMaximumPlotHeight - stackPadding * 2) / (maxStackSize - 1))
-    : 0;
-  const compactPointRadius = Math.max(isMobile ? 2.75 : 2.25, Math.min(isMobile ? 5 : 3.75, densestStackGap * 0.38));
-  const singleAxisPlotHeight = stackPadding * 2 + (maxStackSize - 1) * densestStackGap;
-  const plotHeight = singleAxis
-    ? singleAxisPlotHeight
-    : layout.height - margin.top - margin.bottom;
-  const height = margin.top + plotHeight + margin.bottom;
-  const singleAxisHeatBarY = margin.top + plotHeight + (isMobile ? 20 : 16);
-  const singleAxisHeatBarHeight = isMobile ? 14 : 10;
-  const singleAxisHeatBarX = xPlotLeft;
-  const singleAxisHeatBarWidth = xPlotWidth;
-  const heatLowColor = "#ff5364";
-  const heatHighColor = "#10f08b";
+  const scatterLayout = buildScatterLayout(points, layoutOptions, chart, { isMobile, zoom, panX, panY, selectedPointId });
+  const {
+    width, height, margin, pointOverflow, plotWidth, plotHeight, xPlotLeft, xPlotWidth, xScaleWidth, xDomain, yDomain,
+    xTicks, yTicks, xScale, yScale, singleAxisHeatBarX, singleAxisHeatBarY, singleAxisHeatBarWidth, singleAxisHeatBarHeight,
+    pointGroups, groupY,
+  } = scatterLayout;
+  const heatLowColor = SCATTER_HEAT_LOW;
+  const heatHighColor = SCATTER_HEAT_HIGH;
   const plotCenterLeft = `${((xPlotLeft + xPlotWidth / 2) / width) * 100}%`;
-  const yScale = (value: number) => margin.top + ((yDomain[1] - value) / (yDomain[1] - yDomain[0])) * plotHeight;
   const selectedPoint = points.find((point) => point.id === selectedPointId) ?? null;
-  const pointGroups: PointGroup[] = singleAxis
-    ? singleAxisGroups
-    : selectedPoint
-      ? [
-          ...groupNearbyPoints(points.filter((point) => point.id !== selectedPoint.id), xScale, yScale, usesLargeMarkers ? isMobile ? 24 : 17 : isMobile ? 8 : 5.5),
-          { key: selectedPoint.id, points: [selectedPoint], xValue: selectedPoint.xValue, yValue: selectedPoint.yValue },
-        ]
-      : groupNearbyPoints(points, xScale, yScale, usesLargeMarkers ? isMobile ? 24 : 17 : isMobile ? 8 : 5.5);
-  const stackGapFor = (group: PointGroup) => {
-    const stackSize = group.stackSize ?? 1;
-    return stackSize > 1
-      ? Math.min(maximumStackGap, (singleAxisPlotHeight - stackPadding * 2) / (stackSize - 1))
-      : 0;
-  };
-  const groupY = (group: PointGroup) => {
-    if (!singleAxis) return yScale(group.yValue);
-    const stackSize = group.stackSize ?? 1;
-    const stackIndex = group.stackIndex ?? 0;
-    return margin.top + singleAxisPlotHeight - stackPadding - ((stackSize - 1 - stackIndex) * stackGapFor(group));
-  };
   const hoveredGroup = pointGroups.find((group) => group.points.some((point) => point.id === hoveredId)) ?? null;
   const hovered = hoveredGroup?.points.length === 1 ? hoveredGroup.points[0] : null;
   const selectedGroup = pointGroups.find((group) => group.key === selectedGroupKey && group.points.length > 1) ?? null;
@@ -565,7 +301,7 @@ export function TeamQuadrantScatter({
           <clipPath id={pointAreaClipId}><rect x={xPlotLeft - pointOverflow} y={margin.top - pointOverflow} width={xPlotWidth + pointOverflow * 2} height={plotHeight + pointOverflow * 2} /></clipPath>
           <linearGradient id={heatGradientId} x1="0%" y1="0%" x2="100%" y2="0%">
             <stop offset="0%" stopColor={heatLowColor} />
-            <stop offset="32%" stopColor="#f6c445" />
+            <stop offset="32%" stopColor={SCATTER_HEAT_MID} />
             <stop offset="62%" stopColor={heatHighColor} />
             <stop offset="100%" stopColor={heatHighColor} />
           </linearGradient>
@@ -583,11 +319,11 @@ export function TeamQuadrantScatter({
 
         <g clipPath={`url(#${dataClipId})`}>
           {comparisonLine ? (
-            <line x1={xScale(Math.max(xDomain[0], yDomain[0]))} y1={yScale(Math.max(xDomain[0], yDomain[0]))} x2={xScale(Math.min(xDomain[1], yDomain[1]))} y2={yScale(Math.min(xDomain[1], yDomain[1]))} stroke="#a7b0cd" strokeWidth="2" opacity="0.85" />
+            <line x1={xScale(Math.max(xDomain[0], yDomain[0]))} y1={yScale(Math.max(xDomain[0], yDomain[0]))} x2={xScale(Math.min(xDomain[1], yDomain[1]))} y2={yScale(Math.min(xDomain[1], yDomain[1]))} stroke={SCATTER_COMPARISON_LINE} strokeWidth="2" opacity="0.85" />
           ) : (
             <>
-              {!singleAxis ? <line x1={xScale(chart.xMean)} y1={margin.top} x2={xScale(chart.xMean)} y2={margin.top + plotHeight} stroke="#7890c8" strokeWidth="1.5" opacity="0.8" /> : null}
-              {!singleAxis ? <line x1={margin.left} y1={yScale(chart.yMean)} x2={margin.left + plotWidth} y2={yScale(chart.yMean)} stroke="#7890c8" strokeWidth="1.5" opacity="0.8" /> : null}
+              {!singleAxis ? <line x1={xScale(chart.xMean)} y1={margin.top} x2={xScale(chart.xMean)} y2={margin.top + plotHeight} stroke={SCATTER_MEAN_LINE} strokeWidth="1.5" opacity="0.8" /> : null}
+              {!singleAxis ? <line x1={margin.left} y1={yScale(chart.yMean)} x2={margin.left + plotWidth} y2={yScale(chart.yMean)} stroke={SCATTER_MEAN_LINE} strokeWidth="1.5" opacity="0.8" /> : null}
             </>
           )}
         </g>
@@ -602,40 +338,8 @@ export function TeamQuadrantScatter({
         ) : null}
 
         <g clipPath={`url(#${pointAreaClipId})`}>{pointGroups.map((group, pointIndex) => {
-          const point = group.points[0];
-          const x = xScale(group.xValue);
-          const y = groupY(group);
-          const isRight = xHigherIsBetter ? group.xValue >= chart.xMean : group.xValue <= chart.xMean;
-          const isTop = yHigherIsBetter ? group.yValue >= chart.yMean : group.yValue <= chart.yMean;
-          const heatRatio = (x - singleAxisHeatBarX) / singleAxisHeatBarWidth;
-          const pointColor = uniformPointColor
-            ? "#4f9cff"
-            : singleAxis
-            ? singleAxisHeatColor(heatRatio)
-            : comparisonLine
-            ? (group.yValue >= group.xValue) === comparisonHigherIsBetter ? "#10f08b" : "#ff5364"
-            : colorByQuadrant
-              ? isTop && isRight ? "#10f08b" : !isTop && !isRight ? "#ff5364" : "#4f9cff"
-              : "#79dbe3";
-          const isGroup = group.points.length > 1;
-          const candidateImageUrl = isGroup ? null : pointImages?.[point.id] ?? (showTeamLogos ? logoFor(point.team, teamLogos) : null);
-          const imageUrl = candidateImageUrl && !failedImageUrls.has(candidateImageUrl) ? candidateImageUrl : null;
-          const isPlayerPoint = Boolean(pointImages) && !isGroup;
           const active = group.points.some((groupedPoint) => groupedPoint.id === hoveredId || groupedPoint.id === selectedPointId) || group.key === selectedGroupKey;
-          const isHorizontalEdge = singleAxis && (Math.abs(x - leftEdgeStackX) < 0.5 || Math.abs(x - rightEdgeStackX) < 0.5);
-          const pointStackGap = singleAxis ? stackGapFor(group) : 0;
-          const radius = imageUrl || isPlayerPoint
-            ? isMobile ? active ? 29 : 24 : active ? 20 : 17
-            : isGroup
-              ? isMobile ? active ? 15 : 11 : active ? 11 : 8
-              : singleAxis
-                ? compactPointRadius
-                : isMobile ? active ? 7 : 4.5 : active ? 6 : 4;
-          const hitRadius = isHorizontalEdge
-            ? Math.max(radius, isMobile ? 13 : 9)
-            : singleAxis
-              ? Math.max(radius, Math.min(pointStackGap * 0.48, isMobile ? 7 : 5))
-              : Math.max(radius, isMobile ? 11 : 7);
+          const { point, x, y, pointColor, isGroup, imageUrl, isPlayerPoint, radius, hitRadius } = scatterPointStyle(group, scatterLayout, chart, layoutOptions, { active, failedImageUrls });
           const clipId = `${svgId}-point-image-${pointIndex}`;
           const groupLabel = pointImages ? "players" : "points";
           return (

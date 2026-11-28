@@ -34,7 +34,8 @@ export function escapeXml(value: string | number): string {
 
 const round = (value: number) => Math.round(value * 100) / 100;
 
-interface CardBox {
+export interface CardBox {
+  chartLeft: number;
   designWidth: number;
   designHeight: number;
   chartTop: number;
@@ -54,6 +55,7 @@ function cardBox({ width, height }: CardSize): CardBox {
   const noteBaseline = designHeight - PAD;
   const chartBottom = noteBaseline - NOTE_SIZE - 10;
   return {
+    chartLeft: PAD,
     designWidth,
     designHeight,
     chartTop,
@@ -75,7 +77,7 @@ export function fitViewBox(box: Pick<CardBox, "chartWidth" | "chartHeight">, min
   return { width: Math.max(minWidth, minHeight * aspect), height: Math.max(minHeight, minWidth / aspect) };
 }
 
-function cardSvg(size: CardSize, title: string, note: string, chart: (box: CardBox) => string): string {
+export function cardSvg(size: CardSize, title: string, note: string, chart: (box: CardBox) => string): string {
   const box = cardBox(size);
   const colors = themes[size.theme];
   return [

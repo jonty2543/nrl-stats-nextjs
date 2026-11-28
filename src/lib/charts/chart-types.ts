@@ -10,9 +10,13 @@ import {
   type RoundRow,
   type RoundStat,
 } from "@/lib/data/round-by-round";
+import { buildHalvesPairingPoints, PLAYER_ATTACK_COMPARISON_STATS, type PlayerAttackComparisonStat, type PlayerGameWindow } from "@/lib/data/player-attack";
 import type { PlayerStat } from "@/lib/data/types";
-import { fetchAvailableYears, fetchPlayerStats, fetchTeamStats, type StatsCompetition } from "@/lib/supabase/queries";
+import { buildPlayerFaceImages, normalisePlayerFaceKey } from "@/lib/plots/player-faces";
+import { imageDataUri } from "@/lib/plots/remote-images";
+import { fetchAvailableYears, fetchPlayerImages, fetchPlayerStats, fetchTeamStats, type StatsCompetition } from "@/lib/supabase/queries";
 import { renderBarCardSvg, type CardSize } from "./chart-card-svg";
+import { renderHalvesCardSvg } from "./halves-card-svg";
 
 // Each chart type parses its own query params and renders an SVG string.
 // Add a new plot by adding an entry to `chartTypes`.
@@ -68,6 +72,34 @@ async function resolveSeason(requested: string | null, competition: StatsCompeti
   }
   return season;
 }
+
+
+function intParam(params: URLSearchParams, name: string, fallback: number, min: number, max: number): number {
+  const raw = params.get(name);
+  if (raw == null || raw === "") return fallback;
+  if (!/^\d+$/.test(raw)) throw new ChartParamError(`${name} must be a whole number`);
+  return Math.min(max, Math.max(min, Number(raw)));
+}
+
+/** Plots page "Round" filter: all, or one round number (finals are 28-31). */
+function roundParam(params: URLSearchParams): number | null {
+  const raw = params.get("round");
+  if (raw == null || raw === "" || raw.toLowerCase() === "all") return null;
+  if (!/^\d{1,2}$/.test(raw)) throw new ChartParamError("round must be all or a round number (finals: 28-31)");
+  return Number(raw);
+}
+
+/** Matches the page: "Last 3/5/10" game windows only apply to the current season. */
+export const CURRENT_GAME_WINDOW_YEAR = "2026";
+function gameWindowParam(params: URLSearchParams): PlayerGameWindow {
+  const raw = params.get("last");
+  if (raw == null || raw === "" || raw === "all") return null;
+  if (raw !== "3" && raw !== "5" && raw !== "10") throw new ChartParamError("last must be 3, 5 or 10");
+  return Number(raw) as PlayerGameWindow;
+}
+
+const forRound = <T extends { Round: number | string }>(rows: T[], round: number | null) =>
+  round === null ? rows : rows.filter((row) => Number(row.Round) === round);
 
 // ---------------------------------------------------------------------------
 // Round by Round (Stats > Plots > "Round by Round", players and teams)
@@ -127,6 +159,61 @@ const roundByRound: ChartType<RoundByRoundOptions> = {
   },
 };
 
+
+// ---------------------------------------------------------------------------
+// Halves contribution split (Stats > Plots > "Halves contribution split")
+// ---------------------------------------------------------------------------
+
+interface HalvesOptions {
+  stat: PlayerAttackComparisonStat;
+  sort: "ascending" | "descending";
+  season: string | null;
+  round: number | null;
+  gameWindow: PlayerGameWindow;
+  minimumGames: number | null;
+  limit: number;
+  competition: StatsCompetition;
+}
+
+const halves: ChartType<HalvesOptions> = {
+  parse(params, context) {
+    return {
+      stat: choiceParam(params, "stat", PLAYER_ATTACK_COMPARISON_STATS, "Kicking metres"),
+      sort: choiceParam(params, "sort", ["ascending", "descending"] as const, "ascending"),
+      season: seasonParam(params),
+      round: roundParam(params),
+      gameWindow: gameWindowParam(params),
+      minimumGames: params.get("min_games") ? intParam(params, "min_games", 4, 1, 40) : null,
+      limit: intParam(params, "limit", 5, 1, 30),
+      competition: competitionParam(params, context),
+    };
+  },
+  async render(options, size, context) {
+    const season = await resolveSeason(options.season, options.competition, context);
+    const gameWindow = season === CURRENT_GAME_WINDOW_YEAR && options.round === null ? options.gameWindow : null;
+    const shortSeries = options.competition === "international" || options.competition === "origin";
+    const minimumGames = options.round !== null ? 1 : gameWindow ?? options.minimumGames ?? (shortSeries ? 1 : 4);
+    const [rows, images] = await Promise.all([fetchPlayerStats([season], options.competition), fetchPlayerImages()]);
+    const pairings = buildHalvesPairingPoints(forRound(rows, options.round), options.stat, options.sort, gameWindow, minimumGames).slice(0, options.limit);
+    const faceUrls = buildPlayerFaceImages(images);
+    const faces = await Promise.all(pairings.map(async (pairing) => [
+      await imageDataUri(faceUrls[normalisePlayerFaceKey(pairing.leftPlayer)]),
+      await imageDataUri(faceUrls[normalisePlayerFaceKey(pairing.rightPlayer)]),
+    ] as [string | null, string | null]));
+    const scope = options.round !== null ? `Round ${options.round}` : gameWindow ? `Last ${gameWindow} games` : `Min ${minimumGames} shared games`;
+    return renderHalvesCardSvg({
+      ...size,
+      pairings,
+      faces,
+      stat: options.stat,
+      title: `${options.stat} contribution — halves pairings ${season}${gameWindow !== null ? ` · L${gameWindow}` : ""}`,
+      note: pairings.length ? `${options.sort === "ascending" ? "Most different" : "Closest to 50/50"} first · ${scope} · Halfback left, five-eighth right` : "",
+      emptyMessage: `No halves pairings have ${minimumGames} shared games with a recorded ${options.stat.toLowerCase()} total.`,
+    });
+  },
+};
+
 export const chartTypes: Record<string, ChartType<never>> = {
   round_by_round: roundByRound as ChartType<never>,
+  halves: halves as ChartType<never>,
 };

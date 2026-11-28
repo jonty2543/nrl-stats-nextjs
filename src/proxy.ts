@@ -19,6 +19,7 @@ const isPublicRoute = createRouteMatcher([
   "/api/admin/rebuild-public-player-stats(.*)",
   "/api/admin/capture-fantasy-ownership-snapshot(.*)",
   "/api/archetypes(.*)",
+  "/api/chart",
   "/sign-in(.*)",
   "/sign-up(.*)",
 ]);

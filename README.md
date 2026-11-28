@@ -20,6 +20,39 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
+## Chart PNG endpoint (`/api/chart`)
+
+`GET /api/chart` renders any plot on the site as a PNG, on demand (nothing is stored), for pasting into Canva and similar tools. Each chart's layout is shared with the page (`src/lib/charts`, `src/lib/plots/plots-model.ts`), drawn as SVG and rasterised with resvg using the bundled Geist fonts in `assets/fonts`.
+
+Common params: `w`/`h` (default 1080x608, clamped to 400–2160), `theme=dark|light`, `key`. Responses are cached on the CDN (`s-maxage=600, stale-while-revalidate=86400`). Bad params return 400, an unknown player or team returns 404.
+
+`CHART_API_KEY` is optional. If it's set, every request needs `key=<value>` (401 otherwise). Keyed requests can also use Pro data: the cup, international and origin competitions, the model plots, and seasons before 2025. If it's unset, the endpoint is public and only serves NRL from 2025 on.
+
+| type | What it draws | Params |
+| --- | --- | --- |
+| `plot` | Any view in the Stats > Plots "View" dropdown | `view` (the dropdown id, e.g. `player_attack_stats`, `team_defense_heatmap`, `team_context_position_share`), then the params of that view's chart below, or for scatters `stat`, `stat2`, `per`, `volume=1`, `aggregation`, `team_stat`, `position`, `team`, `player`, `mode`, `min_mins`, `min_games`, `form`, `prior_games` |
+| `round_by_round` | Round by Round bars | `entity=player\|team`, `player`/`team`, `stat`, `direction=for\|against` |
+| `halves` | Halves pairing contribution split | `stat`, `sort`, `min_games`, `limit` |
+| `heatmap` | Team heatmap / team efficiency heatmap | `direction=for\|against`, `efficiency=1`, `stat`, `per`, `display=average\|total\|percentage`, `sort=<position>`, `order=asc`, `group_ob=1` |
+| `share` | Share by starting position | `stat`, `team` (highlight) |
+| `archetypes` | Archetypes cluster plots | `position`, `mode=production\|team_share`, `period=2020s\|2010s\|2000s\|all\|l3\|l5\|l10`, `min_games`, `year`, `player`, `drop=<axis>` (2D projection) |
+
+All the Plots types also take `season`, `round` (`all` or 1–31), `last=3|5|10` and `competition`.
+
+Examples:
+
+```
+/api/chart?type=round_by_round&player=payne-haas&stat=run_metres
+/api/chart?type=plot&view=player_attack_stats&position=fullbacks&stat=run_metres
+/api/chart?type=plot&view=team_defense_heatmap&stat=run_metres&sort=middles
+/api/chart?type=share&stat=runs&team=broncos
+/api/chart?type=archetypes&position=centre&player=stephen-crichton
+```
+
+Rate limiting is a Vercel Firewall rule (60 requests/min per IP on `/api/chart`), set in the project dashboard.
+
+To add a chart type, add a `ChartType` (`parse` + `render`) in `src/lib/charts` and register it in `chartTypes` in `chart-types.ts`.
+
 ## Stripe Sandbox Setup
 
 Add these variables to `.env.local`:

@@ -1,6 +1,10 @@
 {
   "crons": [
     {
+      "path": "/api/admin/refresh-betting-snapshot",
+      "schedule": "*/15 * * * *"
+    },
+    {
       "path": "/api/admin/rebuild-public-player-stats",
       "schedule": "0 14 * * *"
     },

@@ -3676,7 +3676,7 @@ async function fetchBettingOddsSnapshotSummaryRowFromRest(): Promise<Record<stri
   return row;
 }
 
-export async function fetchBettingOddsSnapshotFromSummary(): Promise<BettingOddsSnapshot> {
+export async function fetchBettingOddsSnapshotFromSummary(enrichmentTimeoutMs = BETTING_MODEL_ENRICHMENT_TIMEOUT_MS): Promise<BettingOddsSnapshot> {
   const row = await fetchBettingOddsSnapshotSummaryRowFromRest();
   const summaryHasMargin = Object.prototype.hasOwnProperty.call(row, "margin");
   const summaryMargin = summaryHasMargin ? mapBettingSnapshotRows(row.margin, "Margin") : [];
@@ -3691,12 +3691,12 @@ export async function fetchBettingOddsSnapshotFromSummary(): Promise<BettingOdds
     tryscorer: mapBettingSnapshotRows(row.tryscorer, "Tryscorer"),
     generatedAt: toNullableString(row.generated_at) ?? toNullableString(row.updated_at) ?? new Date().toISOString(),
   };
-  const predictionRowsPromise = fetchPredictionModelRowsFromSupabase(snapshot.h2h, BETTING_MODEL_ENRICHMENT_TIMEOUT_MS).catch((error) => {
+  const predictionRowsPromise = fetchPredictionModelRowsFromSupabase(snapshot.h2h, enrichmentTimeoutMs).catch((error) => {
     console.warn("Unable to enrich summary H2H odds with prediction rows; preserving snapshot model values.", error);
     return [];
   });
   const marginOverridesPromise = predictionRowsPromise.then((predictionRows) =>
-    fetchMarginOverrideRowsFromSupabase(predictionRows, BETTING_MODEL_ENRICHMENT_TIMEOUT_MS)
+    fetchMarginOverrideRowsFromSupabase(predictionRows, enrichmentTimeoutMs)
   ).catch((error) => {
     console.warn("Unable to fetch betting margin overrides for summary odds; using saved prediction margins.", error);
     return [];
@@ -3704,7 +3704,7 @@ export async function fetchBettingOddsSnapshotFromSummary(): Promise<BettingOdds
   const [margin, predictionRows, totalPredictionRows, marginOverrideRows] = await Promise.all([
     marginPromise,
     predictionRowsPromise,
-    fetchTotalPredictionRowsFromSupabase(snapshot.total, BETTING_MODEL_ENRICHMENT_TIMEOUT_MS).catch((error) => {
+    fetchTotalPredictionRowsFromSupabase(snapshot.total, enrichmentTimeoutMs).catch((error) => {
       console.warn("Unable to enrich summary total odds with prediction rows; preserving snapshot model values.", error);
       return [];
     }),

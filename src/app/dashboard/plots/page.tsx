@@ -54,7 +54,7 @@ export default async function PlotsPage() {
   );
   const internationalAvailableYearsPromise = proAccessPromise.then((canAccess) =>
     canAccess
-      ? withOptionalContextTimeout("International plot seasons", fetchAvailableYears("international"), ["2025"])
+      ? fetchAvailableYears("international")
       : Promise.resolve([])
   );
   const originAvailableYearsPromise = proAccessPromise.then((canAccess) =>
@@ -79,7 +79,7 @@ export default async function PlotsPage() {
     internationalAvailableYearsPromise,
     originAvailableYearsPromise,
   ]);
-  const internationalYearOptions = canAccessProSeason && internationalAvailableYears.length === 0 ? ["2025"] : internationalAvailableYears;
+  const internationalYearOptions = internationalAvailableYears;
   const originYearOptions = canAccessProSeason && originAvailableYears.length === 0 ? ["2026"] : originAvailableYears;
 
   return <PlotsDashboard initialPlayerData={initialPlayerData} availableYears={yearOptions} cupAvailableYears={cupAvailableYears} internationalAvailableYears={internationalYearOptions} originAvailableYears={originYearOptions} initialYear={initialYear} teamLogos={teamLogos} playerFaceImages={buildPlayerFaceImages(playerImages)} canAccessModelPlots={canAccessProSeason} canAccessCup={canAccessProSeason} />;

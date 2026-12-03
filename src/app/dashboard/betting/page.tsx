@@ -2,71 +2,17 @@ import { auth } from "@clerk/nextjs/server";
 import { headers } from "next/headers";
 import { BettingDashboard } from "@/components/views/betting-dashboard";
 import { getServerPremiumAccess } from "@/lib/access/pro-access-server";
-import { fetchBettingOddsSnapshot, fetchBettingOddsSnapshotFromRawTables, fetchBettingPageSummary, fetchPlayerImages, fetchTeamLogos } from "@/lib/supabase/queries";
+import { readPreparedBettingSnapshot } from "@/lib/betting/prepared-snapshot-store";
+import { BettingSnapshotStatus } from "@/components/views/betting-snapshot-status";
 import type { BettingOddsRow, BettingOddsSnapshot } from "@/lib/betting/types";
-import type { BettingPageSummary, BettingSummaryGame } from "@/lib/supabase/queries";
+import type { BettingSummaryGame } from "@/lib/supabase/queries";
 import { selectBettingMatchContext } from "@/lib/betting/page-context";
 
 export const dynamic = "force-dynamic";
 
 const SUNDAY_BETTING_RELEASE_UTC_HOUR = 11;
 const LOCALHOST_NAMES = new Set(["localhost", "127.0.0.1", "::1"]);
-const BETTING_PAGE_SNAPSHOT_TIMEOUT_MS = 15000;
-const BETTING_PAGE_RAW_SNAPSHOT_TIMEOUT_MS = 4000;
-const BETTING_PAGE_OPTIONAL_CONTEXT_TIMEOUT_MS = 2500;
-const BETTING_PAGE_SUMMARY_TIMEOUT_MS = 10000;
 
-function emptyBettingOddsSnapshot(): BettingOddsSnapshot {
-  return {
-    h2h: [],
-    line: [],
-    margin: [],
-    total: [],
-    tryscorer: [],
-    generatedAt: new Date().toISOString(),
-  };
-}
-
-function emptyBettingPageSummary(): BettingPageSummary {
-  return {
-    id: "current",
-    year: null,
-    games: [],
-    teamLogos: {},
-    playerTeamsByName: {},
-    tryscorerFormByPlayer: {},
-    tryscorerLastFiveVsOpponentByMatch: {},
-    tryscorerKickoffsByMatch: {},
-    lineupPlayersByMatch: {},
-    teamLastFiveByMatch: {},
-    updatedAt: null,
-  };
-}
-
-async function withOptionalContextTimeout<T>(
-  label: string,
-  promise: Promise<T>,
-  fallback: T,
-  timeoutMs = BETTING_PAGE_OPTIONAL_CONTEXT_TIMEOUT_MS
-): Promise<T> {
-  let timeoutId: ReturnType<typeof setTimeout> | null = null;
-  try {
-    return await Promise.race([
-      promise.catch((error) => {
-        console.warn(`Unable to load ${label} for betting page; using fallback.`, error);
-        return fallback;
-      }),
-      new Promise<T>((resolve) => {
-        timeoutId = setTimeout(() => {
-          console.warn(`${label} timed out for betting page after ${timeoutMs}ms; using fallback.`);
-          resolve(fallback);
-        }, timeoutMs);
-      }),
-    ]);
-  } finally {
-    if (timeoutId) clearTimeout(timeoutId);
-  }
-}
 
 function normalisePlayerKey(value: string): string {
   return value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
@@ -342,28 +288,17 @@ function buildTeamFormByMatchKey(games: BettingSummaryGame[]): Record<string, st
 
 export default async function BettingPage() {
   const { userId } = await auth();
-  const [snapshot, canAccessPremium, bettingSummary, playerImages, teamLogos, localhostRequest] = await Promise.all([
-    withOptionalContextTimeout(
-      "betting odds snapshot",
-      fetchBettingOddsSnapshot(),
-      emptyBettingOddsSnapshot(),
-      BETTING_PAGE_SNAPSHOT_TIMEOUT_MS
-    ),
+  const [prepared, canAccessPremium, localhostRequest] = await Promise.all([
+    readPreparedBettingSnapshot(),
     getServerPremiumAccess(userId),
-    withOptionalContextTimeout("betting summary", fetchBettingPageSummary(), emptyBettingPageSummary(), BETTING_PAGE_SUMMARY_TIMEOUT_MS),
-    withOptionalContextTimeout("player images", fetchPlayerImages(), []),
-    withOptionalContextTimeout("team logos", fetchTeamLogos(), {}),
     isLocalhostRequest(),
   ]);
+  if (!prepared) {
+    return <div role="status" className="border border-nrl-border bg-nrl-panel p-5 text-sm text-nrl-muted">Betting data is temporarily unavailable. The prepared snapshot needs a successful refresh.</div>;
+  }
+  const { odds: snapshot, summary: bettingSummary, playerImages, teamLogos } = prepared;
   const lineupsFilteredSnapshot = filterTryscorersToLineups(
-    localhostRequest && process.env.BETTING_LOCAL_RAW_ODDS === "1"
-      ? await withOptionalContextTimeout(
-          "raw betting odds for localhost screenshot mode",
-          fetchBettingOddsSnapshotFromRawTables(),
-          snapshot,
-          BETTING_PAGE_RAW_SNAPSHOT_TIMEOUT_MS
-        )
-      : snapshot,
+    snapshot,
     bettingSummary.lineupPlayersByMatch,
     bettingSummary.games
   );
@@ -377,6 +312,8 @@ export default async function BettingPage() {
   const visiblePlayers = new Set(visibleSnapshot.tryscorer.map((row) => normalisePlayerKey(row.result)));
 
   return (
+    <>
+    <BettingSnapshotStatus preparedAt={prepared.preparedAt} sourceAt={snapshot.generatedAt} />
     <BettingDashboard
       snapshot={visibleSnapshot}
       canAccessPremium={canAccessPremium}
@@ -392,5 +329,6 @@ export default async function BettingPage() {
       lineupLinksByMatchKey={buildLineupLinksByMatchKey(visibleGames)}
       teamFormByMatchKey={{ ...selectBettingMatchContext(bettingSummary.teamLastFiveByMatch, visibleDates), ...buildTeamFormByMatchKey(visibleGames) }}
     />
+    </>
   );
 }

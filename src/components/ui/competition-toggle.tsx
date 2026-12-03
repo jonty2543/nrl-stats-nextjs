@@ -43,7 +43,7 @@ export function CompetitionToggle<T extends CompetitionToggleValue>({ value, onC
               aria-pressed={active}
               title={locked ? `${competitionLabel} stats require Pro or Premium access` : undefined}
               onClick={() => onChange(option)}
-              className={`relative inline-flex shrink-0 items-center justify-center transition-colors disabled:cursor-not-allowed disabled:opacity-70 ${fullWidth ? "gap-1.5 px-[14px] font-[family-name:var(--font-table-sans)] text-[9px] font-bold uppercase tracking-[0.1em] sm:px-[18px]" : `min-w-12 gap-1.5 px-1 font-black uppercase tracking-wide ${large ? compactTabs ? "text-[10px]" : "text-[11px]" : compactTabs ? "text-[8px]" : "text-[9px]"}`} ${
+              className={`relative inline-flex shrink-0 items-center justify-center transition-colors disabled:cursor-not-allowed disabled:opacity-70 ${fullWidth ? "flex-1 gap-1.5 px-[14px] font-[family-name:var(--font-table-sans)] text-[9px] font-bold uppercase tracking-[0.1em] sm:px-[18px]" : `min-w-12 gap-1.5 px-1 font-black uppercase tracking-wide ${large ? compactTabs ? "text-[10px]" : "text-[11px]" : compactTabs ? "text-[8px]" : "text-[9px]"}`} ${
                 active
                   ? "bg-nrl-inset text-white"
                   : "text-nrl-muted hover:bg-nrl-panel-2/60 hover:text-nrl-text"

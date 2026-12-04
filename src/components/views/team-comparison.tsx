@@ -1,5 +1,8 @@
 "use client";
 
+import { DataState } from "@/components/site/ui";
+import { useStatsNavigation } from "@/components/site/use-stats-navigation";
+
 import { useAuth, useUser } from "@clerk/nextjs";
 import { useMemo, useState, useCallback, useEffect, useRef } from "react";
 import type { PlayerStat, TeamStat } from "@/lib/data/types";
@@ -25,6 +28,11 @@ import { resolveTeamLogoUrl } from "@/components/views/player-comparison";
 import { CompetitionToggle } from "@/components/ui/competition-toggle";
 
 interface TeamComparisonProps {
+  initialCompetition?: StatsCompetition;
+  initialSort?: string | null;
+  initialSortDirection?: "asc" | "desc";
+  comparisonMode?: boolean;
+  syncUrl?: boolean;
   initialData: TeamStat[];
   availableYears: string[];
   cupAvailableYears: string[];
@@ -40,7 +48,7 @@ type TeamPerspective = "For" | "Against";
 type StatsCompetition = "nrl" | "cup" | "international" | "origin";
 type TeamStatsTableSortDirection = "asc" | "desc";
 type TeamStatsTableValueMode = "Average" | "Total";
-const TEAM_STATS_TABLE_ENABLED = false;
+const TEAM_STATS_TABLE_ENABLED = true;
 type TeamStatsTableGroupBy = "Team" | "Year + Team";
 type TeamStatsTableStatKey = (typeof TEAM_STATS)[number];
 type TeamStatsTableSortKey = "year" | "team" | "games" | `stat:${TeamStatsTableStatKey}`;
@@ -151,6 +159,11 @@ function buildAgainstTeamStats(rows: TeamStat[]): TeamStat[] {
 }
 
 export function TeamComparison({
+  initialCompetition = "nrl",
+  initialSort = null,
+  initialSortDirection = "desc",
+  comparisonMode = false,
+  syncUrl = false,
   initialData,
   availableYears,
   cupAvailableYears,
@@ -161,13 +174,14 @@ export function TeamComparison({
   canBypassPlotGate = false,
   canAccessCup = false,
 }: TeamComparisonProps) {
+  const navigateStats = useStatsNavigation();
   const { userId } = useAuth();
   const { user } = useUser();
   const canAccessLoginSeason = Boolean(userId);
   const hasClientProPlotAccess =
     canBypassPlotGate || hasProPlotAccess(userId, user?.publicMetadata);
   const hasClientCupAccess = canAccessCup;
-  const [competition, setCompetition] = useState<StatsCompetition>("nrl");
+  const [competition, setCompetition] = useState<StatsCompetition>(initialCompetition);
   const activeAvailableYears = competition === "cup" ? cupAvailableYears : competition === "international" ? internationalAvailableYears : competition === "origin" ? originAvailableYears : availableYears;
   const [internationalCompetition, setInternationalCompetition] = useState("All Internationals");
   const [allData, setAllData] = useState<TeamStat[]>(initialData);
@@ -186,17 +200,35 @@ export function TeamComparison({
   const [selectedYears, setSelectedYears] = useState<string[]>(initialYears);
   const [teamStatsTableYears, setTeamStatsTableYears] = useState<string[]>(initialYears);
   const [teamStatsTableTeam, setTeamStatsTableTeam] = useState("All Teams");
-  const [teamStatsTableGroupBy, setTeamStatsTableGroupBy] = useState<TeamStatsTableGroupBy>("Team");
+  const [teamStatsTableGroupBy, setTeamStatsTableGroupBy] = useState<TeamStatsTableGroupBy>(initialSort === "year" ? "Year + Team" : "Team");
+  const urlSort: { column: TeamStatsTableSortKey; direction: "asc" | "desc" } = {
+    column: initialSort && (["year", "team", "games", ...TEAM_STATS.map((stat) => `stat:${stat}`)] as string[]).includes(initialSort)
+      ? initialSort as TeamStatsTableSortKey : "stat:Points",
+    direction: initialSortDirection,
+  };
   const [teamStatsTableSort, setTeamStatsTableSort] = useState<{
     column: TeamStatsTableSortKey;
     direction: TeamStatsTableSortDirection;
-  }>({ column: "stat:Points", direction: "desc" });
+  }>(urlSort);
   const [teamStatsTableValueMode, setTeamStatsTableValueMode] = useState<TeamStatsTableValueMode>("Average");
   const [teamStatsTableFiltersOpen, setTeamStatsTableFiltersOpen] = useState(false);
+  const [loadError, setLoadError] = useState(false);
   const [loading, setLoading] = useState(
     initialData.length === 0 && initialYears.length > 0
   );
   const hasBootstrappedFetch = useRef(false);
+  const urlStateKey = `${initialCompetition}:${defaultYears.join(",")}:${initialSort}:${initialSortDirection}`;
+  const [appliedUrlState, setAppliedUrlState] = useState(urlStateKey);
+  if (syncUrl && appliedUrlState !== urlStateKey) {
+    setAppliedUrlState(urlStateKey);
+    setCompetition(initialCompetition);
+    setSelectedYears(defaultYears);
+    setTeamStatsTableYears(defaultYears);
+    setTeamStatsTableSort(urlSort);
+    if (initialSort === "year") setTeamStatsTableGroupBy("Year + Team");
+    if (appliedUrlState.split(":").slice(0, 2).join(":") !== urlStateKey.split(":").slice(0, 2).join(":")) setAllData(initialData);
+  }
+
   const filterUnlockedYears = useCallback(
     (years: string[]) => years.filter((year) => unlockedYears.includes(year)),
     [unlockedYears]
@@ -212,14 +244,18 @@ export function TeamComparison({
       return;
     }
     setLoading(allData.length === 0);
+    setLoadError(false);
     try {
       const params = new URLSearchParams({ years: unlockedYears.join(",") });
       if (competition !== "nrl") params.set("competition", competition);
       const res = await fetch(`/api/team-stats?${params.toString()}`);
-      if (res.ok) {
+      if (!res.ok) throw new Error("Unable to load team stats");
+      {
         const data = await res.json();
         setAllData(data);
       }
+    } catch {
+      setLoadError(true);
     } finally {
       setLoading(false);
     }
@@ -234,17 +270,20 @@ export function TeamComparison({
     if (missingYears.length === 0) return;
 
     setLoading(allData.length === 0);
+    setLoadError(false);
     try {
       const params = new URLSearchParams({ years: missingYears.join(",") });
       if (competition !== "nrl") params.set("competition", competition);
       const res = await fetch(`/api/team-stats?${params.toString()}`);
-      if (!res.ok) return;
+      if (!res.ok) throw new Error("Unable to load team stats");
       const data = (await res.json()) as TeamStat[];
       const fetchedYears = new Set(missingYears);
       setAllData((prev) => [
         ...prev.filter((row) => !fetchedYears.has(String(row.Year ?? ""))),
         ...data,
       ]);
+    } catch {
+      setLoadError(true);
     } finally {
       setLoading(false);
     }
@@ -252,17 +291,20 @@ export function TeamComparison({
 
   const handleYearsChange = useCallback(async (years: string[]) => {
     const validYears = ensureAtLeastOneUnlockedYear(filterUnlockedYears(years));
+    if (syncUrl) { navigateStats({ season: validYears.join(",") }); return; }
     await loadTeamYears(validYears);
     setSelectedYears(validYears);
-  }, [ensureAtLeastOneUnlockedYear, filterUnlockedYears, loadTeamYears]);
+  }, [syncUrl, navigateStats, ensureAtLeastOneUnlockedYear, filterUnlockedYears, loadTeamYears]);
   const handleTeamStatsTableYearsChange = useCallback(async (years: string[]) => {
     const validYears = ensureAtLeastOneUnlockedYear(filterUnlockedYears(years));
+    if (syncUrl) { navigateStats({ season: validYears.join(",") }); return; }
     await loadTeamYears(validYears);
     setTeamStatsTableYears(validYears);
-  }, [ensureAtLeastOneUnlockedYear, filterUnlockedYears, loadTeamYears]);
+  }, [syncUrl, navigateStats, ensureAtLeastOneUnlockedYear, filterUnlockedYears, loadTeamYears]);
   const handleCompetitionChange = useCallback(async (nextCompetition: StatsCompetition) => {
     if (nextCompetition === competition) return;
     if (nextCompetition === "cup" && !hasClientCupAccess) return;
+    if (syncUrl) { navigateStats({ competition: nextCompetition, season: null, sort: null, dir: null }); return; }
     const yearOptions = nextCompetition === "cup" ? cupAvailableYears : nextCompetition === "international" ? internationalAvailableYears : nextCompetition === "origin" ? originAvailableYears : availableYears;
     const nextUnlockedYears = yearOptions.filter((year) =>
       isAccessibleSeason(year, canAccessLoginSeason, "stats", hasClientProPlotAccess)
@@ -290,7 +332,7 @@ export function TeamComparison({
     } finally {
       setLoading(false);
     }
-  }, [availableYears, canAccessLoginSeason, competition, cupAvailableYears, defaultYears, hasClientCupAccess, hasClientProPlotAccess, initialData, internationalAvailableYears, originAvailableYears]);
+  }, [syncUrl, navigateStats, availableYears, canAccessLoginSeason, competition, cupAvailableYears, defaultYears, hasClientCupAccess, hasClientProPlotAccess, initialData, internationalAvailableYears, originAvailableYears]);
   const [finalsMode, setFinalsMode] = useState("Yes");
   const [minMinutes, setMinMinutes] = useState(0);
   const [minutesMode, setMinutesMode] = useState("All");
@@ -418,11 +460,12 @@ export function TeamComparison({
   }, [teamStatsTableRows, teamStatsTableSort, teamStatsTableValueMode]);
 
   const toggleTeamStatsTableSort = useCallback((column: TeamStatsTableSortKey) => {
+    if (syncUrl) { navigateStats({ sort: column, dir: teamStatsTableSort.column === column && teamStatsTableSort.direction === "desc" ? "asc" : "desc" }); return; }
     setTeamStatsTableSort((current) => ({
       column,
       direction: current.column === column && current.direction === "desc" ? "asc" : "desc",
     }));
-  }, []);
+  }, [syncUrl, navigateStats, teamStatsTableSort]);
 
   const [team1, setTeam1] = useState("Broncos");
   const [team2, setTeam2] = useState("Storm");
@@ -807,7 +850,8 @@ export function TeamComparison({
       {competition === "international" ? (
         <div className="w-40"><Select label="Competition" value={internationalCompetition} options={INTERNATIONAL_COMPETITIONS.map((option) => ({ value: option.value, label: option.label }))} onChange={setInternationalCompetition} /></div>
       ) : null}
-      {TEAM_STATS_TABLE_ENABLED && allData.length > 0 && (
+      {loadError ? <DataState onRetry={() => void loadAllUnlockedYears()}>Team stats could not load.</DataState> : null}
+      {TEAM_STATS_TABLE_ENABLED && !comparisonMode && (
         <section className="overflow-hidden rounded-2xl border border-nrl-border/90 bg-nrl-panel shadow-[0_18px_42px_rgba(0,0,0,0.18)]">
           <div className="flex min-h-[44px] items-center justify-between gap-3 border-b border-nrl-border/70 bg-nrl-panel-2 px-5 py-1.5">
             <div className="flex min-w-0 flex-1 flex-wrap items-end gap-3">
@@ -821,7 +865,10 @@ export function TeamComparison({
                   label="Group"
                   value={teamStatsTableGroupBy}
                   options={[...TEAM_STATS_TABLE_GROUP_OPTIONS]}
-                  onChange={(value) => setTeamStatsTableGroupBy(value as TeamStatsTableGroupBy)}
+                  onChange={(value) => {
+                    setTeamStatsTableGroupBy(value as TeamStatsTableGroupBy);
+                    if (syncUrl && teamStatsTableSort.column === "year" && value !== "Year + Team") navigateStats({ sort: "team", dir: "asc" });
+                  }}
                 />
               </div>
             </div>
@@ -930,7 +977,7 @@ export function TeamComparison({
               <tbody>
                 {sortedTeamStatsTableRows.length === 0 ? (
                   <tr>
-                    <td colSpan={teamStatsTableBaseColumns.length + TEAM_STATS_TABLE_COLUMNS.length + 1} className="h-24 px-3 py-6" />
+                    <td colSpan={teamStatsTableBaseColumns.length + TEAM_STATS_TABLE_COLUMNS.length + 1} className="h-24 px-3 py-6"><DataState loading={loading} onRetry={() => void loadAllUnlockedYears()}>{loading ? "Loading team stats…" : "No team stats match these filters. Try another season or team."}</DataState></td>
                   </tr>
                 ) : (
                   sortedTeamStatsTableRows.map((row, index) => (
@@ -989,6 +1036,7 @@ export function TeamComparison({
           </div>
         </section>
       )}
+      {comparisonMode ? <>
       <div className="rounded-md border border-nrl-border bg-nrl-panel p-3">
         <div className="flex items-center justify-between gap-3">
           <div className="text-xs font-bold uppercase tracking-wide text-nrl-accent">Team Comparison</div>
@@ -1091,6 +1139,7 @@ export function TeamComparison({
           ) : null}
         </>
       )}
+      </> : null}
     </div>
   );
 }

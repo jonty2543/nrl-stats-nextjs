@@ -1,3 +1,4 @@
+import type { StatsUrlState } from "@/lib/site/stats-url";
 import { auth } from "@clerk/nextjs/server";
 import { fetchAvailableYears, fetchPlayerImages, fetchPlayerStats, fetchTeamLogos } from "@/lib/supabase/queries";
 import { PlayerComparison } from "@/components/views/player-comparison";
@@ -22,7 +23,8 @@ function defaultRecentYears(years: string[], maxYears = 4): string[] {
   return years.slice(0, Math.min(maxYears, years.length));
 }
 
-export async function PlayersView({ season }: { season: string | null }) {
+export async function PlayersView({ state, comparisonMode = false }: { state: StatsUrlState; comparisonMode?: boolean }) {
+  const { season } = state;
   const { userId } = await auth();
   const canAccessLoginSeason = Boolean(userId);
   const proAccessPromise = getServerProPlotAccess(userId);
@@ -42,16 +44,18 @@ export async function PlayersView({ season }: { season: string | null }) {
     proAccessPromise,
     availableYearsPromise,
   ]);
-  const unlockedYears = availableYears.filter((year) =>
+  const competition = canBypassPlotGate ? state.competition : "nrl";
+  const competitionYears = competition === "nrl" ? availableYears : await fetchAvailableYears(competition);
+  const unlockedYears = competitionYears.filter((year) =>
     isAccessibleSeason(year, canAccessLoginSeason, "stats", canBypassPlotGate)
   );
-  const yearPool = unlockedYears.length > 0 ? unlockedYears : availableYears.slice(0, 1);
-  const initialYears = season && yearPool.includes(season)
-    ? [season]
+  const yearPool = unlockedYears.length > 0 ? unlockedYears : competitionYears.slice(0, 1);
+  const initialYears = season && season.split(",").every((year) => yearPool.includes(year))
+    ? season.split(",")
     : yearPool.includes(DEFAULT_STATS_TABLE_YEAR)
     ? [DEFAULT_STATS_TABLE_YEAR]
     : defaultRecentYears(yearPool);
-  const initialDataPromise = initialYears.length > 0 ? fetchPlayerStats(initialYears) : Promise.resolve([]);
+  const initialDataPromise = initialYears.length > 0 ? fetchPlayerStats(initialYears, competition) : Promise.resolve([]);
   const [playerImages, teamLogos, initialData, cupAvailableYears, internationalAvailableYears, originAvailableYears] = await Promise.all([
     playerImagesPromise,
     teamLogosPromise,
@@ -76,8 +80,13 @@ export async function PlayersView({ season }: { season: string | null }) {
 
   return (
     <PlayerComparison
-      initialData={[]}
-      initialStatsTable={initialStatsTable}
+      initialCompetition={competition}
+      initialSort={state.sort}
+      initialSortDirection={state.dir}
+      comparisonMode={comparisonMode}
+      syncUrl
+      initialData={comparisonMode ? initialData : []}
+      initialStatsTable={comparisonMode || competition !== "nrl" ? undefined : initialStatsTable}
       initialStatsTableQueryKey={statsTableQueryKey(initialYears)}
       playerImages={playerImages}
       teamLogos={teamLogos}

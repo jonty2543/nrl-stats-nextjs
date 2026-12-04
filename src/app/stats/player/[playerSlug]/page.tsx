@@ -1,3 +1,4 @@
+import { PlayerProfileForm } from "@/components/views/player-profile-form";
 import { auth } from "@clerk/nextjs/server";
 import Link from "next/link";
 import { ArrowIcon } from "@/components/site/ui";
@@ -177,6 +178,7 @@ export default async function PlayerGameLogPage({ params, searchParams }: Player
         </div>
       </section>
 
+      <PlayerProfileForm rows={rows} playerName={playerName} />
       <PlayerGameLogTable
         rows={rows}
         statKeys={shownGameLogStats}

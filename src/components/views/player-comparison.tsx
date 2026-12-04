@@ -1,5 +1,8 @@
 "use client";
 
+import { DataState } from "@/components/site/ui";
+import { useStatsNavigation } from "@/components/site/use-stats-navigation";
+
 import { useAuth, useUser } from "@clerk/nextjs";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -42,6 +45,11 @@ import { hasProPlotAccess } from "@/lib/access/pro-access";
 import { isAccessibleSeason } from "@/lib/access/season-access";
 
 interface PlayerComparisonProps {
+  initialCompetition?: StatsCompetition;
+  initialSort?: string | null;
+  initialSortDirection?: "asc" | "desc";
+  comparisonMode?: boolean;
+  syncUrl?: boolean;
   initialData: PlayerStat[];
   initialStatsTable?: StatsTableApiResponse<PlayerStatsTableAggregateRow>;
   initialStatsTableQueryKey?: string;
@@ -903,6 +911,11 @@ function PlayerStatsTableThumbnail({
 }
 
 export function PlayerComparison({
+  initialCompetition = "nrl",
+  initialSort = null,
+  initialSortDirection = "desc",
+  comparisonMode = false,
+  syncUrl = false,
   initialData,
   initialStatsTable,
   initialStatsTableQueryKey,
@@ -916,8 +929,9 @@ export function PlayerComparison({
   canBypassPlotGate = false,
   canAccessCup = false,
 }: PlayerComparisonProps) {
+  const navigateStats = useStatsNavigation();
   const router = useRouter();
-  const [playersView, setPlayersView] = useState<PlayersView>("stats");
+  const [playersView, setPlayersView] = useState<PlayersView>(comparisonMode ? "comparison" : "stats");
   type TeammateMode = "both" | "with" | "without";
   type PercentileScope = "Position" | "All Players";
   const { isLoaded: isAuthLoaded, userId } = useAuth();
@@ -928,7 +942,7 @@ export function PlayerComparison({
   const hasClientProPlotAccess =
     canBypassPlotGate || hasProPlotAccess(userId, user?.publicMetadata);
   const hasClientCupAccess = canAccessCup;
-  const [competition, setCompetition] = useState<StatsCompetition>("nrl");
+  const [competition, setCompetition] = useState<StatsCompetition>(initialCompetition);
   const activeAvailableYears = competition === "cup" ? cupAvailableYears : competition === "international" ? internationalAvailableYears : competition === "origin" ? originAvailableYears : availableYears;
   const [internationalCompetition, setInternationalCompetition] = useState("All Internationals");
 
@@ -941,7 +955,6 @@ export function PlayerComparison({
     [activeAvailableYears, canAccessLoginSeason, hasClientProPlotAccess]
   );
   const initialYears = useMemo(() => {
-    if (unlockedYears.includes(DEFAULT_STATS_TABLE_YEAR)) return [DEFAULT_STATS_TABLE_YEAR];
     const validDefaultYears = defaultYears.filter((year) => unlockedYears.includes(year));
     if (validDefaultYears.length > 0) return validDefaultYears;
     return unlockedYears.slice(0, 1);
@@ -959,7 +972,7 @@ export function PlayerComparison({
   const [statsTablePosition, setStatsTablePosition] = useState("All Positions");
   const [statsTableTeam, setStatsTableTeam] = useState("All Teams");
   const [statsTableMinGames, setStatsTableMinGames] = useState("1+");
-  const [statsTableGroupBy, setStatsTableGroupBy] = useState<PlayerStatsTableGroupBy>("Player");
+  const [statsTableGroupBy, setStatsTableGroupBy] = useState<PlayerStatsTableGroupBy>(initialSort === "year" ? "Year + Player" : "Player");
   const [statsTableSearch, setStatsTableSearch] = useState("");
   const [showMoreStatsFilters, setShowMoreStatsFilters] = useState(false);
   const [statsTableAggregateRows, setStatsTableAggregateRows] = useState<PlayerStatsTableRow[]>(
@@ -969,15 +982,37 @@ export function PlayerComparison({
     positions: initialStatsTable?.filterOptions.positions ?? ["All Positions"],
     teams: initialStatsTable?.filterOptions.teams ?? ["All Teams"],
   });
+  const [statsTableError, setStatsTableError] = useState(false);
+  const [statsTableRetry, setStatsTableRetry] = useState(0);
   const [statsTableRowsLoading, setStatsTableRowsLoading] = useState(false);
+  const urlSort: { column: PlayerStatsTableSortKey; direction: "asc" | "desc" } = {
+    column: initialSort && (["year", "team", "games", "name", "position", ...PLAYER_STATS.map((stat) => `stat:${stat}`)] as string[]).includes(initialSort)
+      ? initialSort as PlayerStatsTableSortKey : "stat:Fantasy",
+    direction: initialSortDirection,
+  };
   const [statsTableSort, setStatsTableSort] = useState<{
     column: PlayerStatsTableSortKey;
     direction: PlayerStatsTableSortDirection;
-  }>({ column: "stat:Fantasy", direction: "desc" });
+  }>(urlSort);
   const [statsTableValueMode, setStatsTableValueMode] = useState<PlayerStatsTableValueMode>("Average");
   const [loading, setLoading] = useState(
     !initialStatsTable && initialData.length === 0 && initialYears.length > 0
   );
+  const urlStateKey = `${initialCompetition}:${defaultYears.join(",")}:${initialSort}:${initialSortDirection}`;
+  const [appliedUrlState, setAppliedUrlState] = useState(urlStateKey);
+  if (syncUrl && appliedUrlState !== urlStateKey) {
+    setAppliedUrlState(urlStateKey);
+    setCompetition(initialCompetition);
+    setSelectedYears(defaultYears);
+    setStatsTableYears(defaultYears);
+    setStatsTableSort(urlSort);
+    if (initialSort === "year") setStatsTableGroupBy("Year + Player");
+    if (appliedUrlState.split(":").slice(0, 2).join(":") !== urlStateKey.split(":").slice(0, 2).join(":")) {
+      setAllData(initialData);
+      setStatsTableAggregateRows((initialStatsTable?.rows ?? []).map((row) => ({ ...row, imageRow: null })));
+    }
+  }
+
   const filterUnlockedYears = useCallback(
     (years: string[]) => years.filter((year) => unlockedYears.includes(year)),
     [unlockedYears]
@@ -1011,15 +1046,18 @@ export function PlayerComparison({
 
   const handleYearsChange = useCallback(async (years: string[]) => {
     const validYears = ensureAtLeastOneUnlockedYear(filterUnlockedYears(years));
+    if (syncUrl) { navigateStats({ season: validYears.join(",") }); return; }
     setSelectedYears(validYears);
-  }, [ensureAtLeastOneUnlockedYear, filterUnlockedYears]);
+  }, [syncUrl, navigateStats, ensureAtLeastOneUnlockedYear, filterUnlockedYears]);
   const handleStatsTableYearsChange = useCallback(async (years: string[]) => {
     const validYears = ensureAtLeastOneUnlockedYear(filterUnlockedYears(years));
+    if (syncUrl) { navigateStats({ season: validYears.join(",") }); return; }
     setStatsTableYears(validYears);
-  }, [ensureAtLeastOneUnlockedYear, filterUnlockedYears]);
+  }, [syncUrl, navigateStats, ensureAtLeastOneUnlockedYear, filterUnlockedYears]);
   const handleCompetitionChange = useCallback(async (nextCompetition: StatsCompetition) => {
     if (nextCompetition === competition) return;
     if (nextCompetition === "cup" && !hasClientCupAccess) return;
+    if (syncUrl) { navigateStats({ competition: nextCompetition, season: null, sort: null, dir: null }); return; }
     const yearOptions = nextCompetition === "cup" ? cupAvailableYears : nextCompetition === "international" ? internationalAvailableYears : nextCompetition === "origin" ? originAvailableYears : availableYears;
     const nextUnlockedYears = yearOptions.filter((year) =>
       isAccessibleSeason(year, canAccessLoginSeason, "stats", hasClientProPlotAccess)
@@ -1056,7 +1094,7 @@ export function PlayerComparison({
     } finally {
       setLoading(false);
     }
-  }, [availableYears, canAccessLoginSeason, competition, cupAvailableYears, defaultYears, hasClientCupAccess, hasClientProPlotAccess, initialData, initialYears, internationalAvailableYears, originAvailableYears, playersView]);
+  }, [syncUrl, navigateStats, availableYears, canAccessLoginSeason, competition, cupAvailableYears, defaultYears, hasClientCupAccess, hasClientProPlotAccess, initialData, initialYears, internationalAvailableYears, originAvailableYears, playersView]);
   const [finalsMode, setFinalsMode] = useState("Yes");
   const [minutesOverFilter, setMinutesOverFilter] = useState<string>("Any");
   const [minutesUnderFilter, setMinutesUnderFilter] = useState<string>("Any");
@@ -1194,6 +1232,7 @@ export function PlayerComparison({
     }
 
     const controller = new AbortController();
+    setStatsTableError(false);
     setStatsTableRowsLoading(true);
     fetch(`/api/stats-table?${queryKey}`, { signal: controller.signal })
       .then(async (res) => {
@@ -1211,6 +1250,7 @@ export function PlayerComparison({
       })
       .catch((error) => {
         if (error instanceof DOMException && error.name === "AbortError") return;
+        setStatsTableError(true);
         console.error("Failed to load player stats table rows:", error);
       })
       .finally(() => {
@@ -1219,6 +1259,7 @@ export function PlayerComparison({
 
     return () => controller.abort();
   }, [
+    statsTableRetry,
     initialStatsTable,
     initialStatsTableQueryKey,
     resolveStatsTablePlayerImage,
@@ -1264,11 +1305,12 @@ export function PlayerComparison({
   const statsTableActiveColumnPinClass = "";
 
   const toggleStatsTableSort = useCallback((column: PlayerStatsTableSortKey) => {
+    if (syncUrl) { navigateStats({ sort: column, dir: statsTableSort.column === column && statsTableSort.direction === "desc" ? "asc" : "desc" }); return; }
     setStatsTableSort((current) => ({
       column,
       direction: current.column === column && current.direction === "desc" ? "asc" : "desc",
     }));
-  }, []);
+  }, [syncUrl, navigateStats, statsTableSort]);
 
   // Player selections
   const [player1, setPlayer1] = useState("");
@@ -1284,7 +1326,7 @@ export function PlayerComparison({
   const [stat1, setStat1] = useState("All Run Metres");
   const [stat2, setStat2] = useState("Kicking Metres");
   const [wwYear, setWwYear] = useState(selectedYears[0] ?? "");
-  const [hasRestoredStatsState, setHasRestoredStatsState] = useState(false);
+  const [hasRestoredStatsState, setHasRestoredStatsState] = useState(syncUrl);
 
   useEffect(() => {
     if (hasRestoredStatsState || unlockedYears.length === 0) return;
@@ -2199,6 +2241,7 @@ export function PlayerComparison({
       {competition === "international" ? (
         <div className="w-40"><Select label="Competition" value={internationalCompetition} options={INTERNATIONAL_COMPETITIONS.map((option) => ({ value: option.value, label: option.label }))} onChange={setInternationalCompetition} /></div>
       ) : null}
+      {!syncUrl ? (
       <div className="grid grid-cols-2 border border-nrl-border" role="tablist" aria-label="Players view">
         <button
           type="button"
@@ -2219,6 +2262,7 @@ export function PlayerComparison({
           Player Comparison
         </button>
       </div>
+      ) : null}
 
       {playersView === "stats" ? (
         <section className="player-stats-filters border-b border-nrl-border pb-4">
@@ -2265,7 +2309,10 @@ export function PlayerComparison({
                 label="Group"
                 value={statsTableGroupBy}
                 options={[...PLAYER_STATS_TABLE_GROUP_OPTIONS]}
-                onChange={(value) => setStatsTableGroupBy(value as PlayerStatsTableGroupBy)}
+                onChange={(value) => {
+                    setStatsTableGroupBy(value as PlayerStatsTableGroupBy);
+                    if (syncUrl && statsTableSort.column === "year" && value !== "Year + Player") navigateStats({ sort: "name", dir: "asc" });
+                  }}
               />
               <Select
                 label="Min games"
@@ -2309,6 +2356,7 @@ export function PlayerComparison({
           <div>No data available for the selected season.</div>
         </div>
       )}
+      {playersView === "stats" && statsTableError ? <DataState onRetry={() => setStatsTableRetry((count) => count + 1)}>Player stats could not load.</DataState> : null}
       {playersView === "stats" && PLAYER_STATS_TABLE_ENABLED && (
         <section className="player-stats-table overflow-hidden border border-nrl-border bg-nrl-panel shadow-[0_18px_42px_rgba(0,0,0,0.18)]">
           <div className="relative h-[396px] overflow-auto pb-3">
@@ -2368,7 +2416,7 @@ export function PlayerComparison({
               <tbody>
                 {sortedStatsTableRows.length === 0 ? (
                   <tr>
-                    <td colSpan={statsTableColumnCount} className="h-24 px-3 py-6" />
+                    <td colSpan={statsTableColumnCount} className="h-24 px-3 py-6"><DataState loading={statsTableRowsLoading}>{statsTableRowsLoading ? "Loading player stats…" : "No players match these filters."}</DataState></td>
                   </tr>
                 ) : (
                   <>

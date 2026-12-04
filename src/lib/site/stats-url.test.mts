@@ -16,8 +16,8 @@ test("missing params fall back to the players view and default competition", () 
 
 test("valid params are kept", () => {
   assert.deepEqual(
-    parseStatsUrlState({ view: "teams", season: "2025", competition: "cup", sort: "tries", dir: "asc" }, seasons),
-    { view: "teams", season: "2025", competition: "cup", sort: "tries", dir: "asc" },
+    parseStatsUrlState({ view: "teams", season: "2025", competition: "cup", sort: "stat:Tries", dir: "asc" }, seasons),
+    { view: "teams", season: "2025", competition: "cup", sort: "stat:Tries", dir: "asc" },
   );
 });
 
@@ -29,8 +29,8 @@ test("unknown view, season, competition and direction use defaults", () => {
 });
 
 test("sort only applies to table views", () => {
-  assert.equal(parseStatsUrlState({ view: "plots", sort: "tries" }, seasons).sort, null);
-  assert.equal(parseStatsUrlState({ view: "players", sort: "tries" }, seasons).sort, "tries");
+  assert.equal(parseStatsUrlState({ view: "plots", sort: "stat:Tries" }, seasons).sort, null);
+  assert.equal(parseStatsUrlState({ view: "players", sort: "stat:Tries" }, seasons).sort, "stat:Tries");
 });
 
 test("repeated params use the first value", () => {
@@ -41,7 +41,32 @@ test("hrefs omit default values", () => {
   assert.equal(statsHref({ view: "players" }), "/stats");
   assert.equal(statsHref({ view: "plots", competition: "nrl" }), "/stats?view=plots");
   assert.equal(
-    statsHref({ view: "teams", season: "2025", competition: "origin", sort: "points", dir: "asc" }),
-    "/stats?view=teams&season=2025&competition=origin&sort=points&dir=asc",
+    statsHref({ view: "teams", season: "2025", competition: "origin", sort: "stat:Points", dir: "asc" }),
+    "/stats?view=teams&season=2025&competition=origin&sort=stat%3APoints&dir=asc",
   );
+});
+
+
+test("table sorts accept real stat names with spaces, and reject unknown columns", () => {
+  assert.equal(parseStatsUrlState({ sort: "stat:All Run Metres" }, seasons).sort, "stat:All Run Metres");
+  assert.equal(parseStatsUrlState({ view: "teams", sort: "name", dir: "asc" }, seasons).sort, null);
+  assert.equal(parseStatsUrlState({ sort: "not_a_stat", dir: "asc" }, seasons).dir, "desc");
+});
+
+test("multiple season selections survive shared URLs and invalid years fall back", () => {
+  assert.equal(parseStatsUrlState({ season: "2026,2025" }, seasons).season, "2026,2025");
+  assert.equal(parseStatsUrlState({ season: "2026,1999" }, seasons).season, null);
+});
+
+test("Compare and Hub have their own routes without table sorting", () => {
+  assert.equal(parseStatsUrlState({ view: "compare", sort: "stat:Tries" }, seasons).sort, null);
+  assert.equal(parseStatsUrlState({ view: "hub" }, seasons).view, "hub");
+  assert.equal(statsHref({ view: "compare", sort: "stat:Tries" }), "/stats?view=compare");
+});
+
+
+test("rankings URLs preserve the sorted statistic and direction", () => {
+  assert.deepEqual(parseStatsUrlState({ view: "rankings", sort: "stat:Tries", dir: "asc", season: "2025" }, seasons), {
+    view: "rankings", season: "2025", competition: "nrl", sort: "stat:Tries", dir: "asc",
+  });
 });

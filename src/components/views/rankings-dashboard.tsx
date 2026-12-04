@@ -1,5 +1,7 @@
 "use client"
 
+import { useStatsNavigation } from "@/components/site/use-stats-navigation"
+
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { ImageWithFallback } from "@/components/ui/image-with-fallback"
@@ -12,6 +14,10 @@ import type { PlayerStat, TeamStat } from "@/lib/data/types"
 import type { PlayerImageRecord } from "@/lib/supabase/queries"
 
 interface RankingsDashboardProps {
+  initialCompetition?: RankingCompetition
+  syncUrl?: boolean
+  initialSort?: string | null
+  initialSortDirection?: SortDirection
   selectedYear: string
   playerRows: PlayerStat[]
   teamRows: TeamStat[]
@@ -674,29 +680,47 @@ function buildTeamRankings(
     .sort(compareRankingEntries(sortDirection))
 }
 
-export function RankingsDashboard({ selectedYear, playerRows, teamRows, playerImages, teamLogos, availableYears, cupAvailableYears, internationalAvailableYears, originAvailableYears, canAccessCup }: RankingsDashboardProps) {
-  const [competition, setCompetition] = useState<RankingCompetition>("nrl")
+export function RankingsDashboard({ initialCompetition = "nrl", syncUrl = false, initialSort = null, initialSortDirection = "desc", selectedYear, playerRows, teamRows, playerImages, teamLogos, availableYears, cupAvailableYears, internationalAvailableYears, originAvailableYears, canAccessCup }: RankingsDashboardProps) {
+  const navigateStats = useStatsNavigation()
+  const [competition, setCompetition] = useState<RankingCompetition>(initialCompetition)
   const [activeYear, setActiveYear] = useState(selectedYear)
   const [activePlayerRows, setActivePlayerRows] = useState<PlayerStat[]>(playerRows)
   const [activeTeamRows, setActiveTeamRows] = useState<TeamStat[]>(teamRows)
   const [competitionLoading, setCompetitionLoading] = useState(false)
   const competitionRowsRef = useRef(new Map<string, CompetitionRows>([
-    [`nrl:${selectedYear}`, { playerRows, teamRows }],
+    [`${initialCompetition}:${selectedYear}`, { playerRows, teamRows }],
   ]))
+  const urlStateKey = `${initialCompetition}:${selectedYear}`
+  const [appliedUrlState, setAppliedUrlState] = useState(urlStateKey)
+  if (syncUrl && appliedUrlState !== urlStateKey) {
+    setAppliedUrlState(urlStateKey)
+    setCompetition(initialCompetition)
+    setActiveYear(selectedYear)
+    setActivePlayerRows(playerRows)
+    setActiveTeamRows(teamRows)
+  }
   const competitionRequestsRef = useRef(new Map<string, Promise<CompetitionRows | null>>())
   const [view, setView] = useState<RankingView>("players")
   const [section, setSection] = useState<RankingSection>("rankings")
   const [mode, setMode] = useState<ValueMode>("average")
   const [formWindow, setFormWindow] = useState<FormWindow>(3)
   const [minPriorGames, setMinPriorGames] = useState(5)
-  const [statKey, setStatKey] = useState("All Run Metres")
+  const [statKey, setStatKey] = useState(initialSort?.startsWith("stat:") && STAT_OPTIONS.some((option) => option.key === initialSort.slice(5)) ? initialSort.slice(5) : "All Run Metres")
   const [perStatKey, setPerStatKey] = useState("")
   const [minGames, setMinGames] = useState(4)
   const [minMinutes, setMinMinutes] = useState(40)
   const [positionFilter, setPositionFilter] = useState("All Positions")
   const [cupLeague, setCupLeague] = useState("All Cup")
   const [internationalCompetition, setInternationalCompetition] = useState("All Internationals")
-  const [valueSortDirection, setValueSortDirection] = useState<SortDirection>("desc")
+  const [valueSortDirection, setValueSortDirection] = useState<SortDirection>(initialSortDirection)
+  const urlSortKey = `${initialSort}:${initialSortDirection}`
+  const [appliedUrlSort, setAppliedUrlSort] = useState(urlSortKey)
+  if (syncUrl && appliedUrlSort !== urlSortKey) {
+    setAppliedUrlSort(urlSortKey)
+    setStatKey(initialSort?.startsWith("stat:") && STAT_OPTIONS.some((option) => option.key === initialSort.slice(5)) ? initialSort.slice(5) : "All Run Metres")
+    setValueSortDirection(initialSortDirection)
+  }
+
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [rankingFinderOpen, setRankingFinderOpen] = useState(false)
   const [rankingFinderQuery, setRankingFinderQuery] = useState("")
@@ -762,7 +786,8 @@ export function RankingsDashboard({ selectedYear, playerRows, teamRows, playerIm
   const changeCompetition = async (nextCompetition: RankingCompetition) => {
     if (competitionLoading) return
     if (nextCompetition === competition) return
-    if (nextCompetition === "cup" && !canAccessCup) return
+    if (nextCompetition !== "nrl" && !canAccessCup) return
+    if (syncUrl) { navigateStats({ competition: nextCompetition, season: null }); return }
     const yearOptions = yearsForCompetition(nextCompetition)
     const preferredYear = nextCompetition === "international" ? "2025" : selectedYear
     const nextYear = yearOptions.includes(preferredYear) ? preferredYear : yearOptions[0] ?? preferredYear
@@ -861,6 +886,7 @@ export function RankingsDashboard({ selectedYear, playerRows, teamRows, playerIm
   const valueHeading = section === "form" ? "Change" : statHeading
   const totalHeading = section === "form" || effectivePerStatKey ? (section === "form" ? "Prior" : statInitials(effectiveStatKey, activeStatOptions)) : "Total"
   const toggleValueSortDirection = () => {
+    if (syncUrl) { navigateStats({ sort: `stat:${effectiveStatKey}`, dir: valueSortDirection === "desc" ? "asc" : "desc" }); return }
     setValueSortDirection((current) => current === "desc" ? "asc" : "desc")
   }
   const hasEntries =
@@ -875,12 +901,16 @@ export function RankingsDashboard({ selectedYear, playerRows, teamRows, playerIm
     setView(nextView)
     setSection(nextSection)
     if (nextView === "teams") setPositionFilter("All Positions")
+    const nextStat = nextView === "teams" && !TEAM_STAT_OPTIONS.some((option) => option.key === effectiveStatKey) ? TEAM_STAT_OPTIONS[0]?.key ?? "Points" : effectiveStatKey
+    setStatKey(nextStat)
     setValueSortDirection("desc")
+    if (syncUrl) navigateStats({ sort: `stat:${nextStat}`, dir: "desc" })
   }
   const selectRankingSuggestion = (option: RankingDiscoveryOption) => {
     setView(option.view)
     setSection(option.section)
     setStatKey(option.statKey)
+    if (syncUrl) navigateStats({ sort: `stat:${option.statKey}`, dir: "desc" })
     setPerStatKey(option.perStatKey)
     setPositionFilter(option.view === "players" ? option.position : "All Positions")
     setFormWindow(option.formWindow)
@@ -892,6 +922,7 @@ export function RankingsDashboard({ selectedYear, playerRows, teamRows, playerIm
 
   return (
     <div className="space-y-4">
+      {syncUrl ? <div className="w-40"><Select label="Season" value={activeYear} options={yearsForCompetition(competition)} onChange={(year) => navigateStats({ season: year })} /></div> : null}
       <div className="grid grid-cols-1 items-start gap-x-3 gap-y-6 sm:grid-cols-[minmax(220px,320px)_minmax(0,1fr)]">
         <div className="flex min-w-0 items-end sm:col-span-2">
           <CompetitionToggle
@@ -961,7 +992,7 @@ export function RankingsDashboard({ selectedYear, playerRows, teamRows, playerIm
       <section className="relative overflow-hidden rounded-2xl border border-nrl-border bg-nrl-panel shadow-[0_18px_42px_rgba(0,0,0,0.18)]" aria-busy={competitionLoading}>
         <div className="flex flex-wrap items-end gap-3 overflow-hidden border-b border-nrl-border px-4 py-3 sm:flex-nowrap sm:overflow-x-auto sm:[scrollbar-width:thin]">
           <div className="w-40 shrink-0">
-            <Select label="Stat 1" compact value={effectiveStatKey} options={activeStatOptions.map((option) => ({ value: option.key, label: option.label }))} onChange={setStatKey} />
+            <Select label="Stat 1" compact value={effectiveStatKey} options={activeStatOptions.map((option) => ({ value: option.key, label: option.label }))} onChange={(value) => { setStatKey(value); if (syncUrl) navigateStats({ sort: `stat:${value}`, dir: valueSortDirection }); }} />
           </div>
           <div className="w-40 shrink-0">
             <Select label="Per stat" compact value={effectivePerStatKey} options={[{ value: "", label: "Add per stat" }, ...activeStatOptions.map((option) => ({ value: option.key, label: option.label }))]} onChange={setPerStatKey} />

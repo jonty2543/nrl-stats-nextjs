@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import type { PlayerStat, TeammateLookupRow } from "@/lib/data/types";
 import { filterByTeammate } from "@/lib/data/transform";
 import "./player-game-log.css";
+import { Panel, PanelHeading, FilterRow, DataTable } from "@/components/site/ui";
 
 interface PlayerGameLogTableProps {
   rows: PlayerStat[];
@@ -19,7 +20,7 @@ function numeric(value: unknown): number | null {
 }
 
 function formatNumber(value: number | null): string {
-  if (value == null) return "-";
+  if (value == null) return "—";
   if (Math.abs(value) >= 10) return Math.round(value).toString();
   return value.toFixed(1).replace(/\.0$/, "");
 }
@@ -72,12 +73,10 @@ export function PlayerGameLogTable({ rows, statKeys, playerName, teammateRows }:
   const visibleRows = isExpanded ? filteredRows : filteredRows.slice(0, INITIAL_ROW_COUNT);
 
   return (
-    <section className="player-game-log overflow-hidden">
-      <div className="player-game-log-heading">
-        <h2 className="text-nrl-text">Game Log</h2>
-      </div>
+    <Panel className="player-game-log" labelledBy="game-log-title">
+      <PanelHeading id="game-log-title" title="Game log" />
 
-        <div className="player-game-log-filters grid grid-cols-2 lg:grid-cols-4">
+        <FilterRow className="player-game-log-filters grid-cols-2 lg:grid-cols-4">
           <label className="min-w-0">
             <span className="mb-1 block text-[8px] font-black tracking-wide text-nrl-muted">Opponent</span>
             <select
@@ -176,7 +175,7 @@ export function PlayerGameLogTable({ rows, statKeys, playerName, teammateRows }:
           <div className="col-span-2 flex items-end pb-1 font-mono text-[9px] uppercase tracking-[0.12em] text-nrl-muted lg:col-span-1">
             {filteredRows.length} games{filtersActive ? " · filtered" : ""}
           </div>
-        </div>
+        </FilterRow>
 
       <div className="player-game-log-summary flex overflow-x-auto overscroll-x-contain border-y border-nrl-border">
         {[
@@ -202,7 +201,7 @@ export function PlayerGameLogTable({ rows, statKeys, playerName, teammateRows }:
         ))}
       </div>
 
-      <div className="relative overflow-x-auto">
+      <DataTable label="Player game log" className="relative">
         <table className="w-max min-w-full border-separate border-spacing-0 text-left">
           <thead className="sticky top-0 z-20">
             <tr>
@@ -275,7 +274,7 @@ export function PlayerGameLogTable({ rows, statKeys, playerName, teammateRows }:
             </button>
           </div>
         ) : null}
-      </div>
+      </DataTable>
       {shouldCollapse && isExpanded ? (
         <div className="flex justify-center border-t border-nrl-border bg-nrl-panel-2 py-1.5">
           <button
@@ -288,6 +287,6 @@ export function PlayerGameLogTable({ rows, statKeys, playerName, teammateRows }:
           </button>
         </div>
       ) : null}
-    </section>
+    </Panel>
   );
 }

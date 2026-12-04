@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 import { fetchAvailableYears } from "@/lib/supabase/queries";
 import { PageHeader, SectionTabs } from "@/components/site/ui";
@@ -25,6 +26,8 @@ export const metadata: Metadata = {
 const TITLES: Record<StatsView, string> = {
   players: "Player stats",
   teams: "Team stats",
+  compare: "Compare",
+  hub: "Stats hub",
   plots: "Plots",
   rankings: "Rankings",
   archetypes: "Archetypes",
@@ -33,14 +36,21 @@ const TITLES: Record<StatsView, string> = {
 const DESCRIPTIONS: Record<StatsView, string> = {
   players: "Sort and filter player statistics by season, team and position.",
   teams: "Team statistics for and against, by season.",
+  compare: "Compare two players or teams, their form and their strengths.",
+  hub: "Find the right tool for your next rugby league question.",
   plots: "Compare players and teams on any two statistics with interactive plots.",
   rankings: "Where each player ranks across the competition, stat by stat.",
   archetypes: "Group players by how they play, not just where they line up.",
 };
 
 export default async function StatsPage({ searchParams }: { searchParams: Promise<SearchParamsRecord> }) {
-  const [params, seasons] = await Promise.all([searchParams, fetchAvailableYears()]);
+  const params = await searchParams;
+  const competition = parseStatsUrlState(params, []).competition;
+  const seasons = await fetchAvailableYears(competition);
   const state = parseStatsUrlState(params, seasons);
+
+  const viewKey = state.view;
+  const compareTeams = params.entity === "teams";
 
   return (
     <>
@@ -48,16 +58,28 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
         label="Stats views"
         tabs={STATS_VIEWS.map((view) => ({
           label: STATS_VIEW_LABELS[view],
-          href: statsHref({ view, season: state.season }),
+          href: statsHref({ ...state, view, sort: view === state.view ? state.sort : null }),
           active: view === state.view,
         }))}
       />
       <PageHeader title={TITLES[state.view]} description={DESCRIPTIONS[state.view]} />
-      {state.view === "players" ? <PlayersView season={state.season} /> : null}
-      {state.view === "teams" ? <TeamsView season={state.season} /> : null}
-      {state.view === "plots" ? <PlotsView /> : null}
-      {state.view === "rankings" ? <RankingsView /> : null}
-      {state.view === "archetypes" ? <ArchetypesView /> : null}
+      {state.view === "players" ? <PlayersView key={viewKey} state={state} /> : null}
+      {state.view === "teams" ? <TeamsView key={viewKey} state={state} /> : null}
+      {state.view === "compare" ? <>
+        <SectionTabs label="Compare" tabs={[
+          { label: "Players", href: statsHref({ ...state, view: "compare" }), active: !compareTeams },
+          { label: "Teams", href: `${statsHref({ ...state, view: "compare" })}&entity=teams`, active: compareTeams },
+        ]} />
+        {compareTeams ? <TeamsView key={`${viewKey}:teams`} state={state} comparisonMode /> : <PlayersView key={`${viewKey}:players`} state={state} comparisonMode />}
+      </> : null}
+      {state.view === "hub" ? <div className="stats-hub-grid">{STATS_VIEWS.filter((view) => view !== "hub").map((view) => (
+        <Link className="site-panel stats-hub-tool" href={statsHref({ ...state, view, sort: null })} key={view}>
+          <h2>{TITLES[view]}</h2><p>{DESCRIPTIONS[view]}</p>
+        </Link>
+      ))}</div> : null}
+      {state.view === "plots" ? <PlotsView key={viewKey} state={state} /> : null}
+      {state.view === "rankings" ? <RankingsView key={viewKey} state={state} /> : null}
+      {state.view === "archetypes" ? <ArchetypesView state={state} period={typeof params.period === "string" ? params.period : null} /> : null}
     </>
   );
 }

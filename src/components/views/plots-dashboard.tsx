@@ -1,6 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { DataState } from "@/components/site/ui";
+import { useStatsNavigation } from "@/components/site/use-stats-navigation";
+
+import { useEffectEvent, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import type { PlayerStat, TeamStat } from "@/lib/data/types";
 import { buildAttackRatingPoints, buildConcededRatingPoints, TEAM_ATTACK_COMPARISON_STATS, TEAM_ATTACK_EFFICIENCY_BASE_STATS, TEAM_ATTACK_EFFICIENCY_OUTPUT_STATS, TEAM_DEFENCE_CONCEDED_STATS, type AttackRatingPoint, type TeamAttackComparisonStat, type TeamAttackEfficiencyBaseStat, type TeamAttackEfficiencyOutputStat, type TeamAttackTotalStat, type TeamDefenceConcededStat } from "@/lib/data/attack-ratings";
@@ -1085,6 +1088,8 @@ function buildPlotRequestSuggestions(query: string): PlotDiscoveryOption[] {
 }
 
 interface PlotsDashboardProps {
+  initialCompetition?: PlotCompetition;
+  syncUrl?: boolean;
   initialPlayerData: PlayerStat[];
   availableYears: string[];
   cupAvailableYears: string[];
@@ -1215,8 +1220,9 @@ function ModelPlotLock({ plotName }: { plotName: string }) {
   );
 }
 
-export function PlotsDashboard({ initialPlayerData, availableYears, cupAvailableYears, internationalAvailableYears, originAvailableYears, initialYear, teamLogos, playerFaceImages, canAccessModelPlots, canAccessCup }: PlotsDashboardProps) {
-  const [competition, setCompetition] = useState<PlotCompetition>("nrl");
+export function PlotsDashboard({ initialCompetition = "nrl", syncUrl = false, initialPlayerData, availableYears, cupAvailableYears, internationalAvailableYears, originAvailableYears, initialYear, teamLogos, playerFaceImages, canAccessModelPlots, canAccessCup }: PlotsDashboardProps) {
+  const navigateStats = useStatsNavigation();
+  const [competition, setCompetition] = useState<PlotCompetition>(initialCompetition);
   const [entity, setEntity] = useState("Players");
   const [teamSection, setTeamSection] = useState<TeamSection>("Attack");
   const [playerSection, setPlayerSection] = useState<PlayerSection>("Attack");
@@ -1241,7 +1247,7 @@ export function PlotsDashboard({ initialPlayerData, availableYears, cupAvailable
   const [playerPosition, setPlayerPosition] = useState<PlayerPositionFilter>("Fullbacks");
   const [playerPlotMode, setPlayerPlotMode] = useState<PlayerPlotMode>("players");
   const [playerMinimumMinutes, setPlayerMinimumMinutes] = useState(10);
-  const [minimumGames, setMinimumGames] = useState(4);
+  const [minimumGames, setMinimumGames] = useState(initialCompetition === "origin" || initialCompetition === "international" ? 1 : 4);
   const [playerCupLeague, setPlayerCupLeague] = useState("All Cup");
   const [internationalCompetition, setInternationalCompetition] = useState("All Internationals");
   const [gameWindow, setGameWindow] = useState<PlayerGameWindow>(null);
@@ -1256,8 +1262,8 @@ export function PlotsDashboard({ initialPlayerData, availableYears, cupAvailable
   const [attackPlot, setAttackPlot] = useState<AttackPlot>("Stats");
   const [teamFormStat, setTeamFormStat] = useState<PlayerAttackComparisonStat>("Run metres");
   const [teamFormPerStat, setTeamFormPerStat] = useState<OptionalPlayerComparisonStat>("None");
-  const [formWindow, setFormWindow] = useState<FormWindow>(5);
-  const [minPriorGames, setMinPriorGames] = useState(5);
+  const [formWindow, setFormWindow] = useState<FormWindow>(initialCompetition === "origin" || initialCompetition === "international" ? 1 : 5);
+  const [minPriorGames, setMinPriorGames] = useState(initialCompetition === "origin" || initialCompetition === "international" ? 1 : 5);
   const [teamAttackXStat, setTeamAttackXStat] = useState<TeamAttackComparisonStat>("Run metres");
   const [teamAttackYStat, setTeamAttackYStat] = useState<OptionalTeamAttackComparisonStat>("None");
   const [teamVarianceStat, setTeamVarianceStat] = useState<TeamAttackComparisonStat>("Points");
@@ -1288,11 +1294,28 @@ export function PlotsDashboard({ initialPlayerData, availableYears, cupAvailable
   const [proLoading, setProLoading] = useState(false);
   const [rowsByYear, setRowsByYear] = useState<Record<string, TeamStat[]>>({});
   const [postMatchMetricsByYear, setPostMatchMetricsByYear] = useState<Record<string, PostMatchTeamMetricWithRdr[]>>({});
-  const [playerRowsByYear, setPlayerRowsByYear] = useState<Record<string, PlayerStat[]>>({ [`nrl:${initialYear}`]: initialPlayerData });
+  const [playerRowsByYear, setPlayerRowsByYear] = useState<Record<string, PlayerStat[]>>({ [`${initialCompetition}:${initialYear}`]: initialPlayerData });
   const [teamShareRowsByYear, setTeamShareRowsByYear] = useState<Record<string, TeamShareSourceRow[]>>({
-    [`nrl:${initialYear}`]: selectTeamShareSourceRows(initialPlayerData),
+    [`${initialCompetition}:${initialYear}`]: selectTeamShareSourceRows(initialPlayerData),
   });
   const [loading, setLoading] = useState(false);
+  const urlStateKey = `${initialCompetition}:${initialYear}`;
+  const [appliedUrlState, setAppliedUrlState] = useState(urlStateKey);
+  if (syncUrl && appliedUrlState !== urlStateKey) {
+    setAppliedUrlState(urlStateKey);
+    if (competition !== initialCompetition) {
+      const shortSeries = initialCompetition === "origin" || initialCompetition === "international";
+      setMinimumGames(shortSeries ? 1 : 4);
+      setFormWindow(shortSeries ? 1 : 5);
+      setMinPriorGames(shortSeries ? 1 : 5);
+    }
+    if (initialYear !== CURRENT_GAME_WINDOW_YEAR) setGameWindow(null);
+    setCompetition(initialCompetition);
+    setYear(initialYear);
+    setRound("all");
+    setPlayerRowsByYear((current) => ({ ...current, [`${initialCompetition}:${initialYear}`]: initialPlayerData }));
+    setTeamShareRowsByYear((current) => ({ ...current, [`${initialCompetition}:${initialYear}`]: selectTeamShareSourceRows(initialPlayerData) }));
+  }
   const activeAvailableYears = competition === "cup" ? cupAvailableYears : competition === "international" ? internationalAvailableYears : competition === "origin" ? originAvailableYears : availableYears;
   const activeCompetitionQuery = competitionQuery(competition);
   const dataKey = (targetYear: string) => `${competition}:${targetYear}`;
@@ -2082,6 +2105,8 @@ export function PlotsDashboard({ initialPlayerData, availableYears, cupAvailable
           ? null
           : fetch(`/api/post-match-team-metrics?years=${encodeURIComponent(targetYear)}`, { cache: "no-store" }),
       ]);
+      if (teamResponse && !teamResponse.ok) throw new Error("Unable to load team plot data");
+      if (metricsResponse && !metricsResponse.ok) throw new Error("Unable to load model plot data");
       if (teamResponse?.ok) {
         const rows = await teamResponse.json() as TeamStat[];
         setRowsByYear((current) => ({ ...current, [key]: rows }));
@@ -2101,7 +2126,7 @@ export function PlotsDashboard({ initialPlayerData, availableYears, cupAvailable
     if (manageLoading) setLoading(true);
     try {
       const response = await fetch(`/api/player-stats?years=${encodeURIComponent(targetYear)}${activeCompetitionQuery}`);
-      if (!response.ok) return;
+      if (!response.ok) throw new Error("Unable to load plot data");
       const rows = await response.json() as PlayerStat[];
       setPlayerRowsByYear((current) => ({ ...current, [key]: rows }));
     } finally {
@@ -2116,7 +2141,7 @@ export function PlotsDashboard({ initialPlayerData, availableYears, cupAvailable
     try {
       const query = competitionQuery(targetCompetition);
       const response = await fetch(`/api/player-stats?years=${encodeURIComponent(targetYear)}&scope=team-share${query}`);
-      if (!response.ok) return;
+      if (!response.ok) throw new Error("Unable to load plot data");
       const rows = await response.json() as TeamShareSourceRow[];
       setTeamShareRowsByYear((current) => ({ ...current, [key]: rows }));
     } finally {
@@ -2142,6 +2167,7 @@ export function PlotsDashboard({ initialPlayerData, availableYears, cupAvailable
   };
 
   const changeYear = async (nextYear: string) => {
+    if (syncUrl) { navigateStats({ season: nextYear }); return; }
     if (nextYear !== CURRENT_GAME_WINDOW_YEAR && gameWindow !== null) {
       setGameWindow(null);
     }
@@ -2169,6 +2195,7 @@ export function PlotsDashboard({ initialPlayerData, availableYears, cupAvailable
   const changeCompetition = async (nextCompetition: PlotCompetition) => {
     if (nextCompetition === competition) return;
     if (nextCompetition !== "nrl" && !canAccessCup) return;
+    if (syncUrl) { navigateStats({ competition: nextCompetition, season: null }); return; }
     const nextYears = nextCompetition === "cup" ? cupAvailableYears : nextCompetition === "international" ? internationalAvailableYears : nextCompetition === "origin" ? originAvailableYears : availableYears;
     const usesShortSeriesDefaults = nextCompetition === "international" || nextCompetition === "origin";
     const nextYear = nextYears[0] ?? "";
@@ -2257,6 +2284,23 @@ export function PlotsDashboard({ initialPlayerData, availableYears, cupAvailable
       setLoading(false);
     }
   };
+
+  const loadUrlData = useEffectEvent(() => {
+    return entity === "Players"
+      ? isPlayerVsTeam ? loadOtherYear(year) : loadPlayerYear(year)
+      : isOther ? isTeamSharePlot ? loadTeamShareYear(year) : loadOtherYear(year, isRuckDominancePlot)
+      : loadTeamYear(year, true, isModelPlot || selectedModelStatLocked);
+  });
+  const urlDataRequest = useRef("");
+  const [urlLoadFailed, setUrlLoadFailed] = useState(false);
+  const [urlRetry, setUrlRetry] = useState(0);
+  useEffect(() => {
+    if (!syncUrl || !year) return;
+    const requestKey = `${competition}:${year}:${entity}:${isPlayerVsTeam}:${isOther}:${isTeamSharePlot}:${isRuckDominancePlot}:${isModelPlot}:${selectedModelStatLocked}:${urlRetry}`;
+    if (urlDataRequest.current === requestKey) return;
+    urlDataRequest.current = requestKey;
+    void Promise.resolve().then(() => loadUrlData()).then(() => setUrlLoadFailed(false)).catch(() => setUrlLoadFailed(true));
+  }, [syncUrl, competition, year, entity, isPlayerVsTeam, isOther, isTeamSharePlot, isRuckDominancePlot, isModelPlot, selectedModelStatLocked, urlRetry]);
 
   const changeGameWindow = async (nextWindow: PlayerGameWindow) => {
     setGameWindow(nextWindow);
@@ -2685,6 +2729,7 @@ export function PlotsDashboard({ initialPlayerData, availableYears, cupAvailable
 
   return (
     <div className="space-y-4">
+      {urlLoadFailed ? <DataState onRetry={() => { setUrlLoadFailed(false); setUrlRetry((count) => count + 1); }}>Plot data could not load.</DataState> : null}
       <div className="grid grid-cols-1 items-start gap-x-3 gap-y-6 sm:grid-cols-[minmax(200px,280px)_minmax(0,1fr)]">
         <div className="flex min-w-0 items-end sm:col-span-2">
           <CompetitionToggle

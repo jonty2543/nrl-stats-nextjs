@@ -1,3 +1,4 @@
+import type { StatsUrlState } from "@/lib/site/stats-url";
 import { auth } from "@clerk/nextjs/server";
 import { PlotsDashboard } from "@/components/views/plots-dashboard";
 import { isAccessibleSeason } from "@/lib/access/season-access";
@@ -40,7 +41,7 @@ async function withOptionalContextTimeout<T>(label: string, promise: Promise<T>,
   }
 }
 
-export async function PlotsView() {
+export async function PlotsView({ state }: { state: StatsUrlState }) {
   const { userId } = await auth();
   const canAccessLoginSeason = Boolean(userId);
   const proAccessPromise = getServerProPlotAccess(userId);
@@ -63,12 +64,14 @@ export async function PlotsView() {
   const teamLogosPromise = withOptionalContextTimeout("plot team logos", fetchTeamLogos(), {});
   const playerImagesPromise = withOptionalContextTimeout("plot player images", fetchPlayerImages(), []);
   const [canAccessProSeason, availableYears] = await Promise.all([proAccessPromise, availableYearsPromise]);
-  const unlockedYears = availableYears.filter((year) =>
+  const competition = canAccessProSeason ? state.competition : "nrl";
+  const competitionYears = competition === "nrl" ? availableYears : await fetchAvailableYears(competition);
+  const unlockedYears = competitionYears.filter((year) =>
     isAccessibleSeason(year, canAccessLoginSeason, "stats", canAccessProSeason)
   );
-  const yearOptions = unlockedYears.length > 0 ? unlockedYears : availableYears.slice(0, 1);
-  const initialYear = yearOptions[0] ?? "";
-  const initialPlayerDataPromise = initialYear ? fetchPlayerStats([initialYear]) : Promise.resolve([]);
+  const yearOptions = unlockedYears.length > 0 ? unlockedYears : competitionYears.slice(0, 1);
+  const initialYear = state.season?.split(",").find((year) => yearOptions.includes(year)) ?? yearOptions[0] ?? "";
+  const initialPlayerDataPromise = initialYear ? fetchPlayerStats([initialYear], competition) : Promise.resolve([]);
   const [teamLogos, playerImages, initialPlayerData, cupAvailableYears, internationalAvailableYears, originAvailableYears] = await Promise.all([
     teamLogosPromise,
     playerImagesPromise,
@@ -80,5 +83,5 @@ export async function PlotsView() {
   const internationalYearOptions = internationalAvailableYears;
   const originYearOptions = canAccessProSeason && originAvailableYears.length === 0 ? ["2026"] : originAvailableYears;
 
-  return <PlotsDashboard initialPlayerData={initialPlayerData} availableYears={yearOptions} cupAvailableYears={cupAvailableYears} internationalAvailableYears={internationalYearOptions} originAvailableYears={originYearOptions} initialYear={initialYear} teamLogos={teamLogos} playerFaceImages={buildPlayerFaceImages(playerImages)} canAccessModelPlots={canAccessProSeason} canAccessCup={canAccessProSeason} />;
+  return <PlotsDashboard syncUrl initialCompetition={competition} initialPlayerData={initialPlayerData} availableYears={availableYears.filter((year) => isAccessibleSeason(year, canAccessLoginSeason, "stats", canAccessProSeason))} cupAvailableYears={cupAvailableYears} internationalAvailableYears={internationalYearOptions} originAvailableYears={originYearOptions} initialYear={initialYear} teamLogos={teamLogos} playerFaceImages={buildPlayerFaceImages(playerImages)} canAccessModelPlots={canAccessProSeason} canAccessCup={canAccessProSeason} />;
 }

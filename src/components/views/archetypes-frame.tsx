@@ -1,8 +1,27 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-export function ArchetypesFrame({ cupAccessToken }: { cupAccessToken: string | null }) {
+import { useStatsNavigation } from "@/components/site/use-stats-navigation";
+
+export function ArchetypesFrame({ cupAccessToken, season, competition, period }: { cupAccessToken: string | null; season: string | null; competition: string; period: string | null }) {
+  const frame = useRef<HTMLIFrameElement>(null);
+  const navigateStats = useStatsNavigation();
+  useEffect(() => {
+    function onMessage(event: MessageEvent) {
+      if (event.origin !== window.location.origin || event.source !== frame.current?.contentWindow || event.data?.type !== "archetypes-filters") return;
+      if (event.data.competition !== "nrl" && event.data.competition !== "cup") return;
+      if (event.data.season !== null && !/^(?:19|20)\d{2}$/.test(event.data.season)) return;
+      if (typeof event.data.period !== "string" || !/^(?:all|(?:19|20)\d{2}s)$/i.test(event.data.period)) return;
+      navigateStats({ competition: event.data.competition, season: event.data.season, period: event.data.period });
+    }
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [navigateStats]);
+  const query = new URLSearchParams({ competition });
+  if (period && /^(?:all|(?:19|20)\d{2}s)$/i.test(period)) query.set("period", period);
+  if (season) query.set("season", season.split(",")[0]);
+  if (cupAccessToken) query.set("cupAccess", cupAccessToken);
   const [isReady, setIsReady] = useState(false);
 
   return (
@@ -16,7 +35,8 @@ export function ArchetypesFrame({ cupAccessToken }: { cupAccessToken: string | n
         </div>
       ) : null}
       <iframe
-        src={`/api/archetypes/index.html${cupAccessToken ? `?cupAccess=${encodeURIComponent(cupAccessToken)}` : ""}`}
+        ref={frame}
+        src={`/api/archetypes/index.html?${query}`}
         title="NRL player archetypes"
         onLoad={() => window.requestAnimationFrame(() => setIsReady(true))}
         className="block h-[calc(100vh-14.5rem)] min-h-[720px] w-full border-0 transition-opacity duration-150"

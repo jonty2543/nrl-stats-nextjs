@@ -1130,6 +1130,7 @@
 
             rankingsYearSelect.onchange = (event) => {
                 rankingsYear = event.target.value;
+                notifyStatsState();
                 if (currentWindow !== 'all' && rankingsYear !== '2026') {
                     selectWindow('all');
                     return;
@@ -1215,6 +1216,7 @@
             if (currentCompetition === competition) return;
             if (competition === 'cup' && !hasCompetitionData('cup')) return;
             currentCompetition = competition;
+            notifyStatsState();
             currentMode = 'production';
             currentWindow = 'all';
             updatePeriodAvailability();
@@ -1244,6 +1246,7 @@
             if (!getAvailablePeriods().includes(period)) return;
             currentYear = period;
             rankingsYear = 'All';
+            notifyStatsState();
             rankingsRequestId++;
             plotRequestId++;
 
@@ -1753,8 +1756,24 @@
             dropdown.classList.toggle('active');
         }
 
-        // Run
+        function notifyStatsState() {
+            const season = rankingsYear !== 'All' ? rankingsYear : null;
+            window.parent.postMessage({ type: 'archetypes-filters', competition: currentCompetition, season, period: currentYear }, window.location.origin);
+        }
+
+        // Restore the outer Stats URL before rendering the embedded tool.
+        const statsParams = new URLSearchParams(window.location.search);
+        if (statsParams.get('competition') === 'cup' && hasCompetitionData('cup')) currentCompetition = 'cup';
+        const requestedSeason = statsParams.get('season');
+        if (/^(?:19|20)\d{2}$/.test(requestedSeason || '')) {
+            const period = `${Math.floor(Number(requestedSeason) / 10) * 10}s`;
+            if (getAvailablePeriods().includes(period)) currentYear = period;
+            rankingsYear = requestedSeason;
+        }
+        const requestedPeriod = statsParams.get('period');
+        if (getAvailablePeriods().includes(requestedPeriod)) currentYear = requestedPeriod;
         init();
+        competitionToggle.querySelectorAll('.mode-btn').forEach(btn => btn.classList.toggle('active', btn.dataset.competition === currentCompetition));
     </script>
 </body>
 

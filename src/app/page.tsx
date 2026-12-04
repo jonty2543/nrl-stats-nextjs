@@ -1,7 +1,7 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { Suspense } from "react"
-import { HomeFixtures, HomeLeaders } from "@/components/site/home-data"
+import { HomeFixtures, HomeLeaders, HomeFantasy } from "@/components/site/home-data"
 import { ArrowIcon, DataState, ImageSlot, PanelHeading, SitePage } from "@/components/site/ui"
 import "./home.css"
 
@@ -62,8 +62,8 @@ export default function HomePage() {
 
       <Suspense
         fallback={
-          <section className="site-panel home-fixtures">
-            <PanelHeading title="This round" />
+          <section className="site-panel home-fixtures" aria-labelledby="home-fixtures-title">
+            <PanelHeading id="home-fixtures-title" title="This round" />
             <DataState loading>Loading fixtures…</DataState>
           </section>
         }
@@ -86,16 +86,21 @@ export default function HomePage() {
             </section>
           ))}
         </div>
+        <div className="home-sidebar">
         <Suspense
           fallback={
-            <aside className="site-panel home-leaders">
-              <PanelHeading title="Competition leaders" />
+            <aside className="site-panel home-leaders" aria-labelledby="home-leaders-title">
+              <PanelHeading id="home-leaders-title" title="Competition leaders" />
               <DataState loading>Loading player stats…</DataState>
             </aside>
           }
         >
           <HomeLeaders />
         </Suspense>
+        <Suspense fallback={<aside className="site-panel" aria-label="Fantasy watchlist"><DataState loading>Loading Fantasy…</DataState></aside>}>
+          <HomeFantasy />
+        </Suspense>
+        </div>
       </div>
     </SitePage>
   )

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
+import type { ReactNode, HTMLAttributes } from "react";
 
 /** Page title block that sits at the top of every section. */
 export function PageHeader({
@@ -30,14 +30,15 @@ export function Panel({
   className = "",
   as: Tag = "section",
   labelledBy,
+  ...attributes
 }: {
   children: ReactNode;
   className?: string;
   as?: "section" | "aside" | "article" | "div";
   labelledBy?: string;
-}) {
+} & HTMLAttributes<HTMLElement>) {
   return (
-    <Tag className={`site-panel ${className}`.trim()} aria-labelledby={labelledBy}>
+    <Tag {...attributes} className={`site-panel ${className}`.trim()} aria-labelledby={labelledBy}>
       {children}
     </Tag>
   );
@@ -170,4 +171,13 @@ export function SitePage({ children, className = "" }: { children: ReactNode; cl
       {children}
     </main>
   );
+}
+
+
+export function FilterRow({ children, className = "" }: { children: ReactNode; className?: string }) {
+  return <div className={`site-filter-row ${className}`.trim()}>{children}</div>;
+}
+
+export function DataTable({ children, label, className = "" }: { children: ReactNode; label: string; className?: string }) {
+  return <div className={`site-table-scroll ${className}`.trim()} role="region" aria-label={label} tabIndex={0}>{children}</div>;
 }

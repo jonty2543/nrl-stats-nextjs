@@ -1,3 +1,3 @@
-export default function BettingLoading() {
-  return null;
-}
+import { DataState } from "@/components/site/ui";
+
+export default function Loading() { return <DataState loading>Loading betting…</DataState>; }

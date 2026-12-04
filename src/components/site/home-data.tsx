@@ -1,9 +1,10 @@
+import { HomeRetry } from "./home-retry";
 import Link from "next/link";
 import { loadDraw2026Data, normaliseTeamKey } from "@/lib/draw/load-draw-2026";
-import { fetchPlayerStats, fetchAvailableYears } from "@/lib/supabase/queries";
+import { fetchPlayerStats, fetchAvailableYears, fetchTopWeeklyFantasyPlayerCardSummaries } from "@/lib/supabase/queries";
 import { selectHomeFixtures } from "@/lib/site/home-fixtures";
-import { formatKickoff, formatKickoffTime } from "@/lib/site/kickoff-time";
-import { DataState, PanelHeading } from "@/components/site/ui";
+import { formatKickoff, formatKickoffTime, sydneyZoneLabel } from "@/lib/site/kickoff-time";
+import { DataState, Panel, PanelHeading, LockedValue } from "@/components/site/ui";
 import type { PlayerStat } from "@/lib/data/types";
 
 export async function HomeFixtures() {
@@ -16,7 +17,7 @@ export async function HomeFixtures() {
       <section className="site-panel home-fixtures" aria-labelledby="home-fixtures-title">
         <PanelHeading id="home-fixtures-title" title="This round" />
         <DataState>
-          Fixtures are unavailable right now. <Link href="/matches">Open Matches</Link>
+          Fixtures are unavailable right now. <Link href="/matches">Open Matches</Link> <HomeRetry />
         </DataState>
       </section>
     );
@@ -45,11 +46,11 @@ export async function HomeFixtures() {
         {current.fixtures.map((fixture) => (
           <Link
             key={`${fixture.kickoff}-${fixture.home}`}
-            href={`/matches?round=${encodeURIComponent(current.roundLabel)}`}
+            href={`/matches?competition=nrl&year=2026&round=${encodeURIComponent(current.roundLabel)}`}
             className="fixture-tile"
             aria-label={`${fixture.home} v ${fixture.away}, ${formatKickoff(fixture.kickoff)}`}
           >
-            <span className="fixture-tile-meta">{formatKickoff(fixture.kickoff).split(",")[0]} · {formatKickoffTime(fixture.kickoff)}</span>
+            <span className="fixture-tile-meta">{formatKickoff(fixture.kickoff).split(",")[0]} · {formatKickoffTime(fixture.kickoff)} {sydneyZoneLabel(fixture.kickoff)}</span>
             {[fixture.home, fixture.away].map((team) => {
               const logo = draw.teamLogos[normaliseTeamKey(team)];
               return (
@@ -90,7 +91,8 @@ const MIN_GAMES_FOR_AVERAGE = 5;
 function leadersFor(rows: PlayerStat[], key: keyof PlayerStat, average: boolean): Leader[] {
   const totals = new Map<string, Leader>();
   for (const row of rows) {
-    const value = Number(row[key]);
+    const raw = row[key];
+    const value = raw == null || raw === "" ? NaN : Number(raw);
     if (!Number.isFinite(value)) continue;
     const entry = totals.get(row.Name) ?? { name: row.Name, team: String(row.Team), games: 0, value: 0 };
     entry.games += 1;
@@ -121,7 +123,7 @@ export async function HomeLeaders() {
         <Link href="/stats">All stats</Link>
       </PanelHeading>
       {rows.length === 0 ? (
-        <DataState>Player stats are unavailable right now.</DataState>
+        <DataState>Player stats are unavailable right now. <HomeRetry /></DataState>
       ) : (
         <div className="home-leader-groups">
           {LEADER_CATEGORIES.map((category) => (
@@ -144,4 +146,27 @@ export async function HomeLeaders() {
       )}
     </aside>
   );
+}
+
+
+export async function HomeFantasy() {
+  let players;
+  try {
+    players = (await fetchTopWeeklyFantasyPlayerCardSummaries()).slice(0, 3);
+  } catch {
+    return <Panel as="aside" labelledBy="home-fantasy-title">
+      <PanelHeading id="home-fantasy-title" title="Fantasy watchlist" />
+      <DataState>Fantasy is unavailable right now. <HomeRetry /></DataState>
+    </Panel>;
+  }
+  return <Panel as="aside" labelledBy="home-fantasy-title">
+    <PanelHeading id="home-fantasy-title" title="Fantasy watchlist"><Link href="/fantasy">All players</Link></PanelHeading>
+    {players.length ? <div className="home-leader-groups"><div className="home-leader-group">
+      <ol>{players.map((player) => <li key={player.playerId ?? player.player}>
+        <span className="home-leader-name"><strong>{player.player}</strong><small>{player.team ?? "—"} · {player.price == null ? "—" : `$${Math.round(player.price / 1000)}k`}</small></span>
+        <LockedValue label="Pro projection. Open Fantasy to view your plan's values." />
+      </li>)}</ol>
+      <p className="site-page-description">Projections and breakevens in Fantasy.</p>
+    </div></div> : <DataState>No fantasy players are available yet.</DataState>}
+  </Panel>;
 }

@@ -1,5 +1,9 @@
 "use client"
 
+import Link from "next/link"
+import { ViewRefresh } from "@/components/site/view-refresh"
+import { matchHref } from "@/lib/site/match-route"
+
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { formatKickoffTime as formatSydneyKickoffTime, sydneyDateKey, sydneyZoneLabel } from "@/lib/site/kickoff-time"
 import { createPortal } from "react-dom"
@@ -46,6 +50,7 @@ import type {
 import type { LineupWeatherForecast } from "@/lib/lineups/weather"
 
 interface LineupsDashboardProps {
+  detailPage?: boolean
   matches: LineupMatch[]
   year: number
   liveMatches: Record<string, LineupLiveMatch>
@@ -4046,6 +4051,7 @@ function MatchRead({
 }
 
 function LineupCard({
+  initiallyExpanded = false,
   match,
   liveMatch,
   weatherForecast,
@@ -4081,6 +4087,7 @@ function LineupCard({
   detailStatus: "idle" | "loading" | "loaded" | "error"
   tryChartsByTeam: Record<string, StatsinsiderTryChart>
   onOpen: () => void
+  initiallyExpanded?: boolean
 }) {
   const detailMatch = detail?.match ?? match
   const detailsRef = useRef<HTMLDetailsElement | null>(null)
@@ -4106,7 +4113,7 @@ function LineupCard({
     detailMatch.awayTeam ? { ...detailMatch.awayTeam, players: awayPlayers } : historicalTeamFromStats(matchStats, matchStats?.away, "Away", awayPlayers)
   const hasLineupData = homePlayers.length > 0 || awayPlayers.length > 0
   const isFixtureOnly = detailMatch.matchId.startsWith("draw-2026-") && !hasLineupData && matchStats == null
-  const [isExpanded, setIsExpanded] = useState(false)
+  const [isExpanded, setIsExpanded] = useState(initiallyExpanded)
   const [selectedPlayer, setSelectedPlayer] = useState<LineupPlayer | null>(null)
   const [detailView, setDetailView] = useState<LineupDetailView | null>(null)
   const isLive = hasMatchStarted(displayLiveMatch)
@@ -4215,7 +4222,7 @@ function LineupCard({
   const matchDrivers = buildMatchDrivers(detailMatch, homeSummary, awaySummary, matchPrediction)
 
   useEffect(() => {
-    if (window.location.hash !== `#${anchorId}`) return
+    if (!initiallyExpanded && window.location.hash !== `#${anchorId}`) return
     if (hasOpenedHashTargetRef.current) return
     hasOpenedHashTargetRef.current = true
     if (detailsRef.current) detailsRef.current.open = true
@@ -4223,7 +4230,7 @@ function LineupCard({
     window.requestAnimationFrame(() => {
       detailsRef.current?.scrollIntoView({ behavior: "auto", block: "start" })
     })
-  }, [anchorId, onOpen])
+  }, [anchorId, initiallyExpanded, onOpen])
 
   useEffect(() => {
     if (detailStatus !== "loaded" || window.location.hash !== `#${anchorId}`) return
@@ -4251,6 +4258,7 @@ function LineupCard({
   return (
     <details
       ref={detailsRef}
+      open={initiallyExpanded || undefined}
       id={anchorId}
       className="group relative origin-top overflow-hidden rounded-lg border border-transparent shadow-[0_24px_54px_rgba(0,0,0,0.48)] transform-gpu [transform:perspective(1100px)_rotateX(3.2deg)_scaleY(0.965)]"
       style={BLUE_GRADIENT_BORDER_STYLE}
@@ -4349,7 +4357,7 @@ function LineupCard({
           </div>
         ) : detailStatus === "error" ? (
           <div className="rounded-lg border border-red-300/30 bg-red-500/10 px-4 py-5 text-sm text-red-100">
-            Unable to load match details.
+            Unable to load match details. <button type="button" className="site-text-button" onClick={onOpen}>Try again</button>
           </div>
         ) : (
           <>
@@ -4638,6 +4646,7 @@ function LineupSelectors({
 }
 
 export function LineupsDashboard({
+  detailPage = false,
   matches,
   year,
   liveMatches: initialLiveMatches,
@@ -4695,7 +4704,7 @@ export function LineupsDashboard({
       body: JSON.stringify({ matchId: match.matchId, round: detailRound, year, match, competition: selectedCompetition }),
       signal: controller.signal,
     })
-      .then((response) => response.ok ? response.json() : null)
+      .then((response) => { if (!response.ok) throw new Error(`Match detail request failed (${response.status})`); return response.json() })
       .then((data: { detail?: LineupMatchDetailData | null } | null) => {
         const detail = data?.detail ?? fallbackLineupMatchDetail(match)
         setMatchDetails((details) => ({
@@ -4705,10 +4714,11 @@ export function LineupsDashboard({
       })
       .catch((error) => {
         console.warn("Unable to load lineup match details.", error)
+        requestedMatchDetailsRef.current.delete(requestKey)
         const detail = fallbackLineupMatchDetail(match)
         setMatchDetails((details) => ({
           ...details,
-          [match.matchId]: { status: "loaded", detail },
+          [match.matchId]: { status: "error", detail },
         }))
       })
       .finally(() => {
@@ -4791,7 +4801,7 @@ export function LineupsDashboard({
           {summaryDiagnostic}
         </div>
       ) : null}
-      <LineupSelectors
+      {detailPage ? <Link className="site-text-action" href={`/matches?year=${selectedYear}&competition=${selectedCompetition}&round=${encodeURIComponent(selectedRound)}`}>All matches in {selectedRound}</Link> : <LineupSelectors
         yearOptions={yearOptions}
         roundOptions={roundOptions}
         selectedRound={selectedRound}
@@ -4800,7 +4810,7 @@ export function LineupsDashboard({
         showXPointsToggle={canAccessFantasyProjections}
         showMatchCardXPoints={showMatchCardXPoints}
         onShowMatchCardXPointsChange={setShowMatchCardXPoints}
-      />
+      />}
       {matches.length > 0 ? (
         <div className="space-y-11">
           {matchDateGroups.map((group) => (
@@ -4809,8 +4819,10 @@ export function LineupsDashboard({
                 {formatMatchDateHeader(group.dateKey)}
               </div>
               {group.matches.map((match) => (
+                <div key={match.matchId} className="space-y-3">
+                {!detailPage ? <Link className="site-text-action" href={matchHref({ year, competition: selectedCompetition, round: match.round || selectedRound, matchId: match.matchId })}>Open {match.match} details</Link> : null}
                 <LineupCard
-                  key={match.matchId}
+                  initiallyExpanded={detailPage}
                   match={match}
                   liveMatch={liveMatches[match.matchId] ?? null}
                   weatherForecast={weatherForecasts[match.matchId] ?? null}
@@ -4829,13 +4841,14 @@ export function LineupsDashboard({
                   tryChartsByTeam={tryChartsByTeam}
                   onOpen={() => loadMatchDetail(match)}
                 />
+                </div>
               ))}
             </section>
           ))}
         </div>
       ) : (
         <div className="rounded-lg border border-nrl-border bg-nrl-panel/70 px-4 py-6 text-sm text-nrl-muted">
-          No lineups are available for this round yet.
+          No lineups are available for this round yet. <ViewRefresh />
         </div>
       )}
     </div>

@@ -119,17 +119,18 @@ Redirects go in `next.config.ts` and are permanent. Add every new route to the p
 - Final images, which the user will supply after the first pass.
 - Colour changes, which will be reviewed after the first pass.
 
-## First-pass notes (4 December 2026)
+## Completion (4 December 2026)
 
-What changed from the plan during implementation:
+The first pass's outstanding implementation work is complete on `feature/landing-page`:
 
-- **Next 16.4.6, not 16.4.2.** 16.4.2 has published security advisories fixed in 16.4.5+, so the upgrade uses the latest patch of the same minor.
-- **Stats tabs are Players · Teams · Plots · Rankings · Archetypes.** There is no separate Compare tool in the codebase (comparison lives inside Players and Teams), and Hub already redirected to Players, so neither got its own tab.
-- **Stats URL holds `view` and an initial `season` only.** `season` is read on load (Players, Teams), but changing the season inside a view does not write it back to the URL, so Back and Forward only track tab changes. `competition`, `sort` and `dir` are parsed and validated (`src/lib/site/stats-url.ts`), but the views still keep them in their own state. Wiring them up means changing each large view component. Left as follow-up.
-- **No `/matches/[id]` route yet.** Match detail opens in place on `/matches` and can be deep-linked as `/matches?round=…#lineups-match-…` (Betting already links this way). A standalone route would duplicate that loader.
-- **Fantasy tabs are sub-routes** shown as one tab row: an extra **Overview** tab (`/fantasy`, the existing dashboard), then Players, Draft, My team and Analysis. On a fantasy player profile no tab is marked active.
-- **Home images** are dashed placeholders (`ImageSlot`) with fixed aspect ratios: a 16:9 hero and four 4:3 feature previews.
-- Betting, Fantasy and Matches views keep their existing inner layouts. They pick up the new shell, colours, type and lock treatment, but their panels were not rebuilt one by one.
-- **Locked values:** Betting uses the NBA blurred value with a lock icon. Fantasy only uses the NBA blur strength so far; its lock icons need changes inside `fantasy-dashboard.tsx`.
-- **Home** has no separate compact Fantasy panel; Fantasy is one of the four feature panels. Home's error states link to Matches or Stats but have no retry button (they are server-rendered and refresh every 5 minutes).
-- **Matches** kick-off times now use Sydney time with an AEST or AEDT label (previously Brisbane, with no label).
+- **Shell:** shared panels, panel headings, filter rows, table scroll regions, loading/error/retry states and blur-with-lock values are used by the primary views. NRL colours and subscription rules are preserved. Auth pages have a main landmark.
+- **Home:** fixtures link to the correct NRL season and round, with Sydney times and AEST/AEDT labels. Competition leaders and a compact Fantasy watchlist sit alongside the four analysis tools. Retry revalidates Home's server data. The leaders panel no longer sticks beneath the header.
+- **Stats:** Players · Teams · Compare · Plots · Rankings · Archetypes · Hub. Compare exposes the existing player and team comparisons; Hub links to the tools. Season, competition and table sort/direction navigate through the server loaders and restore with Back/Forward. Multiple selected seasons are supported. Other active table filters, comparison selections, plots and ranking controls survive those URL changes. Archetypes keeps its decade separate from the ranking season. Teams has a working stats table. Player profiles include recent form, selectable trend charts and the game log.
+- **Fantasy:** one `/fantasy` page with Players, Draft, My team and Analysis tabs; previous sub-routes redirect permanently. Player profiles select the Players tab. The market watch and existing tools remain available. Table/card metrics, ratings and Draft projections use the shared lock treatment.
+- **Betting:** shared panels and table scroll regions, preserving prepared snapshots, best bets, ratings and access rules.
+- **Matches:** fixtures/results retain the competition, season and round controls. Standalone `/matches/[id]` pages reuse the existing loader and detail API, open the selected match automatically, and show the existing lineups, injuries, predictions and completed player stats. Shared links carry season, competition, round and source match identity; invalid identities show not-found. Detail request failures have a retry button.
+- **Images:** the 16:9 hero and four 4:3 feature placeholders remain for the images the user will supply.
+
+The upgrade remains Next 16.4.6 and React 19.3.1, with Clerk on 6.x. No database changes or new data sources were added.
+
+Validation: TypeScript, all regression tests, production build, targeted lint compared against the preceding commit, and HTTP checks of the production routes/redirects. Existing lint diagnostics in the large views and existing build tracing warnings are unchanged. Browser automation and the native browser surface were unavailable, so desktop/phone visual and interactive Back/Forward checks still require a browser session.

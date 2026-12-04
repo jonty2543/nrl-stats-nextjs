@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
+import { formatKickoffTime as formatSydneyKickoffTime, sydneyDateKey, sydneyZoneLabel } from "@/lib/site/kickoff-time"
 import { createPortal } from "react-dom"
 import { BillingPageLink } from "@/components/billing/billing-page-link"
 import { ImageWithFallback } from "@/components/ui/image-with-fallback"
@@ -794,23 +795,18 @@ function isRabbitohsTeam(team: LineupTeam | null): boolean {
 function matchDateKey(match: LineupMatch): string {
   if (match.matchDate) return match.matchDate
   if (!match.kickoffUtc) return "tbc"
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Australia/Brisbane",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date(match.kickoffUtc))
+  return sydneyDateKey(match.kickoffUtc) ?? "tbc"
 }
 
 function formatMatchDateHeader(dateKey: string): string {
   if (dateKey === "tbc") return "Date TBC"
-  const date = new Date(`${dateKey}T00:00:00+10:00`)
+  const date = new Date(`${dateKey}T12:00:00+10:00`)
   if (Number.isNaN(date.getTime())) return dateKey
   return new Intl.DateTimeFormat("en-AU", {
     weekday: "long",
     day: "numeric",
     month: "long",
-    timeZone: "Australia/Brisbane",
+    timeZone: "Australia/Sydney",
   }).format(date)
 }
 
@@ -818,12 +814,7 @@ function formatKickoffTime(value: string | null): string {
   if (!value) return "TBC"
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return "TBC"
-  return new Intl.DateTimeFormat("en-AU", {
-    hour: "numeric",
-    minute: "2-digit",
-    hour12: true,
-    timeZone: "Australia/Brisbane",
-  }).format(date).replace(/\s/g, "")
+  return `${formatSydneyKickoffTime(date)} ${sydneyZoneLabel(date)}`
 }
 
 function normaliseImageUrl(value: string | null): string | null {

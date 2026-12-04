@@ -125,8 +125,11 @@ What changed from the plan during implementation:
 
 - **Next 16.4.6, not 16.4.2.** 16.4.2 has published security advisories fixed in 16.4.5+, so the upgrade uses the latest patch of the same minor.
 - **Stats tabs are Players · Teams · Plots · Rankings · Archetypes.** There is no separate Compare tool in the codebase (comparison lives inside Players and Teams), and Hub already redirected to Players, so neither got its own tab.
-- **Stats URL holds `view` and `season`.** `competition`, `sort` and `dir` are parsed and validated (`src/lib/site/stats-url.ts`), but the existing view components still keep competition and sorting in their own state. Wiring them up means changing each large view component. Left as follow-up.
+- **Stats URL holds `view` and an initial `season` only.** `season` is read on load (Players, Teams), but changing the season inside a view does not write it back to the URL, so Back and Forward only track tab changes. `competition`, `sort` and `dir` are parsed and validated (`src/lib/site/stats-url.ts`), but the views still keep them in their own state. Wiring them up means changing each large view component. Left as follow-up.
 - **No `/matches/[id]` route yet.** Match detail opens in place on `/matches` and can be deep-linked as `/matches?round=…#lineups-match-…` (Betting already links this way). A standalone route would duplicate that loader.
-- **Fantasy tabs are sub-routes** (`/fantasy`, `/fantasy/players`, `/fantasy/draft`, `/fantasy/my-team`, `/fantasy/analysis`) shown as one tab row.
+- **Fantasy tabs are sub-routes** shown as one tab row: an extra **Overview** tab (`/fantasy`, the existing dashboard), then Players, Draft, My team and Analysis. On a fantasy player profile no tab is marked active.
 - **Home images** are dashed placeholders (`ImageSlot`) with fixed aspect ratios: a 16:9 hero and four 4:3 feature previews.
 - Betting, Fantasy and Matches views keep their existing inner layouts. They pick up the new shell, colours, type and lock treatment, but their panels were not rebuilt one by one.
+- **Locked values:** Betting uses the NBA blurred value with a lock icon. Fantasy only uses the NBA blur strength so far; its lock icons need changes inside `fantasy-dashboard.tsx`.
+- **Home** has no separate compact Fantasy panel; Fantasy is one of the four feature panels. Home's error states link to Matches or Stats but have no retry button (they are server-rendered and refresh every 5 minutes).
+- **Matches** kick-off times now use Sydney time with an AEST or AEDT label (previously Brisbane, with no label).

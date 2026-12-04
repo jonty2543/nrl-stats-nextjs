@@ -45,7 +45,7 @@ export async function HomeFixtures() {
         {current.fixtures.map((fixture) => (
           <Link
             key={`${fixture.kickoff}-${fixture.home}`}
-            href="/matches"
+            href={`/matches?round=${encodeURIComponent(current.roundLabel)}`}
             className="fixture-tile"
             aria-label={`${fixture.home} v ${fixture.away}, ${formatKickoff(fixture.kickoff)}`}
           >

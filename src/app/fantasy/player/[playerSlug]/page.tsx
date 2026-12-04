@@ -1,3 +1,4 @@
+import { PageHeader } from "@/components/site/ui"
 import { auth } from "@clerk/nextjs/server"
 import { notFound } from "next/navigation"
 import { FantasyBackLink } from "@/components/fantasy/fantasy-back-link"
@@ -146,6 +147,7 @@ export default async function FantasyPlayerPage({ params, searchParams }: Fantas
         />
       </div>
 
+      <PageHeader title={selectedPlayer.name} description="Fantasy projection, price, form and game log." />
       <FantasyDashboard
         fantasyPlayers={fantasyPlayers}
         fantasyCoachPlayers={fantasyCoachPlayers}

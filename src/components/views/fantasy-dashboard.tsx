@@ -1,5 +1,7 @@
 "use client"
 
+import { LockedValue, Panel } from "@/components/site/ui"
+
 import Link from "next/link"
 import dynamic from "next/dynamic"
 import { Fragment, memo, startTransition, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from "react"
@@ -344,8 +346,6 @@ const PRO_PRICE_LABEL = "$5/month"
 const PRO_UNLOCK_COPY = `Pro ${PRO_PRICE_LABEL}`
 const FANTASY_LOCKED_VALUE_BOX_CLASS =
   "inline-flex h-5 w-12 items-center justify-center rounded border border-nrl-border/60 bg-[#1c2544]/65 text-slate-100"
-const FANTASY_LOCKED_VALUE_TEXT_CLASS = "blur-[4px] opacity-45 select-none"
-const FANTASY_LOCKED_METRIC_TEXT_CLASS = "select-none blur-[4px] opacity-45"
 type FantasyTourTarget = "top-buys" | "my-team" | "find-value" | "draft-h2h" | "player-list"
 const FANTASY_TOUR_HIGHLIGHT_CLASS = "relative z-[140] ring-2 ring-emerald-300/75 shadow-[0_20px_55px_rgba(0,0,0,0.38)]"
 const FANTASY_TOUR_STEPS: Array<{
@@ -1420,12 +1420,12 @@ const AllPlayersDesktopRow = memo(function AllPlayersDesktopRow({
       <td className="w-14 min-w-14 max-w-14 border-r border-nrl-border px-1.5 py-3 text-center text-xs whitespace-nowrap text-nrl-text sm:px-3">{formatTableNumber(row.ppm, 2)}</td>
       <td className="w-14 min-w-14 max-w-14 border-r border-nrl-border px-1.5 py-3 text-center text-xs whitespace-nowrap text-nrl-text sm:px-3">
         <span className={!hasFantasyPlotAccess ? FANTASY_LOCKED_VALUE_BOX_CLASS : "inline-block"}>
-          <span className={!hasFantasyPlotAccess ? FANTASY_LOCKED_VALUE_TEXT_CLASS : ""}>{formatTableNumber(row.projection, 0)}</span>
+          {!hasFantasyPlotAccess ? <LockedValue /> : <span>{formatTableNumber(row.projection, 0)}</span>}
         </span>
       </td>
       <td className={`w-14 min-w-14 max-w-14 border-r border-nrl-border px-1.5 py-3 text-center text-xs font-semibold whitespace-nowrap sm:px-3 ${hasFantasyPlotAccess ? getFantasyValueClass(row.value) : "text-nrl-text"}`}>
         <span className={!hasFantasyPlotAccess ? FANTASY_LOCKED_VALUE_BOX_CLASS : `inline-block text-left tabular-nums sm:min-w-0 ${getCenteredValueClass("value")}`}>
-          <span className={!hasFantasyPlotAccess ? FANTASY_LOCKED_VALUE_TEXT_CLASS : ""}>{formatSignedTableNumber(row.value, 0)}</span>
+          {!hasFantasyPlotAccess ? <LockedValue /> : <span>{formatSignedTableNumber(row.value, 0)}</span>}
         </span>
       </td>
       {tradeScores.map((score) => {
@@ -1434,14 +1434,14 @@ const AllPlayersDesktopRow = memo(function AllPlayersDesktopRow({
         return (
           <td key={score.key} className={`${widthClass} border-r border-nrl-border px-1.5 py-3 text-center text-xs font-semibold whitespace-nowrap sm:px-3 ${getTradeScoreColorClass(score.tradeScore)}`}>
             <span className={locked ? FANTASY_LOCKED_VALUE_BOX_CLASS : `inline-block text-left tabular-nums sm:min-w-0 ${getCenteredValueClass(score.key)}`}>
-              <span className={locked ? FANTASY_LOCKED_VALUE_TEXT_CLASS : ""}>{score.value}</span>
+              {locked ? <LockedValue /> : <span>{score.value}</span>}
             </span>
           </td>
         )
       })}
       <td className="w-14 min-w-14 max-w-14 border-r border-nrl-border px-1.5 py-3 text-center text-xs whitespace-nowrap text-nrl-text sm:px-3">
         <span className={!hasFantasyPlotAccess ? FANTASY_LOCKED_VALUE_BOX_CLASS : "inline-block"}>
-          <span className={!hasFantasyPlotAccess ? FANTASY_LOCKED_VALUE_TEXT_CLASS : ""}>{formatTableNumber(row.breakeven)}</span>
+          {!hasFantasyPlotAccess ? <LockedValue /> : <span>{formatTableNumber(row.breakeven)}</span>}
         </span>
       </td>
       <td className="w-14 min-w-14 max-w-14 border-r border-nrl-border px-1.5 py-3 text-center text-xs whitespace-nowrap text-nrl-muted last:border-r-0 sm:px-3">{row.gamesPlayed || "-"}</td>
@@ -2109,9 +2109,7 @@ function TradeStars({
 
   if (blurred) {
     return (
-      <span className={`inline-flex items-center gap-[1px] leading-none text-white/28 ${className}`} aria-label="Pro rating">
-        {emptyStars}
-      </span>
+      <LockedValue placeholder={emptyStars} label="Pro rating" />
     )
   }
 
@@ -3330,11 +3328,9 @@ function MetricCard({
         {label}
       </div>
       <div
-        className={`${prominentValue ? "flex min-h-[2.75rem] items-center justify-center sm:min-h-[3rem]" : ""} ${valueSizeClass} min-w-0 font-bold text-nrl-text ${center ? "text-center" : ""} ${blurValue ? FANTASY_LOCKED_METRIC_TEXT_CLASS : ""
-          }`}
-        aria-hidden={blurValue || undefined}
+        className={`${prominentValue ? "flex min-h-[2.75rem] items-center justify-center sm:min-h-[3rem]" : ""} ${valueSizeClass} min-w-0 font-bold text-nrl-text ${center ? "text-center" : ""}`}
       >
-        {value}
+        {blurValue ? <LockedValue label={`${label}: Pro value`} /> : value}
       </div>
       {sublabel ? (
         <div className={`${compact ? mobileTight ? "mt-1 text-[7px] leading-tight sm:mt-1 sm:text-[8px]" : "mt-1 text-[8px] leading-tight" : "mt-0.5 text-[10px]"} text-nrl-muted ${center ? "text-center" : ""}`}>
@@ -3373,10 +3369,9 @@ function ProjectionBreakevenMetricGrid({
             {metric.label}
           </div>
           <div
-            className={`mt-2 text-[1.35rem] font-bold leading-none tracking-tight sm:text-[1.85rem] ${blurValue ? `${FANTASY_LOCKED_METRIC_TEXT_CLASS} text-nrl-text` : metric.valueClassName}`}
-            aria-hidden={blurValue || undefined}
-          >
-            {metric.value}
+            className={`mt-2 text-[1.35rem] font-bold leading-none tracking-tight sm:text-[1.85rem] ${blurValue ? "text-nrl-text" : metric.valueClassName}`}
+              >
+            {blurValue ? <LockedValue label={`${metric.label}: Pro value`} /> : metric.value}
           </div>
         </div>
       ))}
@@ -6318,7 +6313,7 @@ export function FantasyDashboard({
       ) : null}
 
       {showOwnedCards && showFantasyAnalytics && !showAllPlayersOnly ? (
-        <section id="fantasy-analytics" className="scroll-mt-24 rounded-xl border border-nrl-border bg-nrl-panel p-3 sm:p-4">
+        <Panel id="fantasy-analytics" className="scroll-mt-24 rounded-xl border border-nrl-border bg-nrl-panel p-3 sm:p-4">
           <div className={`grid gap-3 ${showFantasyAnalyticsOnly ? "xl:grid-cols-[minmax(0,1fr)_minmax(360px,0.72fr)]" : "xl:grid-cols-[minmax(0,1fr)_minmax(360px,0.72fr)]"}`}>
               <div className="min-w-0 space-y-3">
               <>
@@ -6791,11 +6786,11 @@ export function FantasyDashboard({
               </div>
               </div>
             </div>
-        </section>
+        </Panel>
       ) : null}
 
       {showOwnedCards && !showFantasyAnalyticsOnly ? (
-        <section
+        <Panel
           id="fantasy-all-players"
           data-fantasy-tour="player-list"
           className={`scroll-mt-24 rounded-xl border border-nrl-border bg-nrl-panel overflow-hidden ${
@@ -7320,7 +7315,7 @@ export function FantasyDashboard({
                                 </div>
                                 {!hasFantasyPlotAccess && stat.locked ? (
                                   <div className={`mt-0.5 ${FANTASY_LOCKED_VALUE_BOX_CLASS}`}>
-                                    <span className={FANTASY_LOCKED_VALUE_TEXT_CLASS}>{stat.value}</span>
+                                    <LockedValue />
                                   </div>
                                 ) : (
                                   <div className={`mt-0.5 text-[12px] font-bold ${stat.valueClassName}`}>
@@ -7338,7 +7333,7 @@ export function FantasyDashboard({
                         </div>
                         {selectedCardStatLocked ? (
                           <div className={`ml-auto mt-0.5 ${FANTASY_LOCKED_VALUE_BOX_CLASS}`}>
-                            <span className={FANTASY_LOCKED_VALUE_TEXT_CLASS}>{selectedCardStat.value}</span>
+                            <LockedValue />
                           </div>
                         ) : "tradeScore" in selectedCardStat ? (
                           <div className={`ml-auto mt-0.5 inline-flex min-h-6 min-w-16 items-center justify-center rounded-full border px-2 text-[10px] font-black tracking-[0.06em] ${getTradeScorePillClass(selectedCardStat.tradeScore, "highlighted" in selectedCardStat && selectedCardStat.highlighted)}`}>
@@ -7400,7 +7395,7 @@ export function FantasyDashboard({
                             </div>
                             {!hasFantasyPlotAccess && stat.locked ? (
                               <div className={`mt-0.5 ${FANTASY_LOCKED_VALUE_BOX_CLASS}`}>
-                                <span className={FANTASY_LOCKED_VALUE_TEXT_CLASS}>{stat.value}</span>
+                                <LockedValue />
                               </div>
                             ) : (
                               <div className={`mt-0.5 text-[12px] font-bold ${stat.valueClassName}`}>
@@ -7514,7 +7509,7 @@ export function FantasyDashboard({
             </table>
             )}
           </VirtualScrollContainer>
-        </section>
+        </Panel>
       ) : null}
 
       {tourIsOpen && activeTourStep ? (

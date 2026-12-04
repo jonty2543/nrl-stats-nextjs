@@ -1,5 +1,7 @@
 "use client"
 
+import { LockedValue } from "@/components/site/ui"
+
 import Link from "next/link"
 import { useAuth } from "@clerk/nextjs"
 import { useEffect, useMemo, useState } from "react"
@@ -565,9 +567,7 @@ function ProjectionPill({
           : "border-violet-400/70 bg-[#20284a] text-violet-200"
       }`}
     >
-      <span className={blurred ? "blur-[5px] select-none" : undefined}>
-        {value == null ? "--" : Math.round(value)}
-      </span>
+      {blurred ? <LockedValue label="Pro projection" /> : <span>{value == null ? "—" : Math.round(value)}</span>}
     </div>
   )
 }
@@ -1058,11 +1058,11 @@ function EditableMatchupBoard({
               Odds
             </div>
             <div className="mt-1.5 flex items-center gap-1 md:mt-2 md:gap-2.5">
-              <span className={`rounded-full border border-violet-400/70 bg-[#20284a] px-1.5 py-1 text-[11px] font-bold leading-none text-nrl-text md:px-2.5 md:text-[17px] ${blurValues ? "blur-[5px] select-none" : ""}`}>
-                {formatOdds(homePrice)}
+              <span className={`rounded-full border border-violet-400/70 bg-[#20284a] px-1.5 py-1 text-[11px] font-bold leading-none text-nrl-text md:px-2.5 md:text-[17px]`}>
+                {blurValues ? <LockedValue label="Pro model odds" /> : formatOdds(homePrice)}
               </span>
-              <span className={`rounded-full border border-violet-400/70 bg-[#20284a] px-1.5 py-1 text-[11px] font-bold leading-none text-nrl-text md:px-2.5 md:text-[17px] ${blurValues ? "blur-[5px] select-none" : ""}`}>
-                {formatOdds(awayPrice)}
+              <span className={`rounded-full border border-violet-400/70 bg-[#20284a] px-1.5 py-1 text-[11px] font-bold leading-none text-nrl-text md:px-2.5 md:text-[17px]`}>
+                {blurValues ? <LockedValue label="Pro model odds" /> : formatOdds(awayPrice)}
               </span>
             </div>
           </div>

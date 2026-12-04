@@ -126,6 +126,26 @@ export function PremiumLock({ children = "24.5", label = "Premium" }: { children
   );
 }
 
+/**
+ * A locked value inside a table cell or card (no link, so it can sit inside
+ * buttons and rows): blurred placeholder with a lock symbol.
+ */
+export function LockedValue({ placeholder = "24.5", label = "Locked value" }: { placeholder?: string; label?: string }) {
+  return (
+    <span className="site-premium-lock" role="img" aria-label={label} title="Upgrade to unlock">
+      <span className="site-premium-lock-blur" aria-hidden="true">
+        {placeholder}
+      </span>
+      <span className="site-premium-lock-symbol" aria-hidden="true">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+          <rect x="5" y="10" width="14" height="11" rx="2" />
+          <path d="M8 10V6a4 4 0 0 1 8 0v4" />
+        </svg>
+      </span>
+    </span>
+  );
+}
+
 /** Reserved space for a static image that will be supplied later. */
 export function ImageSlot({ label, ratio = "16 / 9", className = "" }: { label: string; ratio?: string; className?: string }) {
   return (

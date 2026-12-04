@@ -7,6 +7,7 @@ import Link from "next/link";
 import { BillingPageLink } from "@/components/billing/billing-page-link";
 import { PlayerImageWithFallback } from "@/components/ui/player-image-with-fallback";
 import { hasPremiumAccess } from "@/lib/access/pro-access";
+import { LockedValue } from "@/components/site/ui";
 import {
   BET_SCORE_SUSPICIOUS_EDGE_THRESHOLD_PP,
   buildBetRatingMarketSignals,
@@ -1687,12 +1688,11 @@ function SuspiciousEdgeCaution() {
   );
 }
 
-function PremiumValueMask({ className = "w-12" }: { className?: string }) {
+function PremiumValueMask({ className = "" }: { className?: string }) {
   return (
-    <span
-      aria-hidden="true"
-      className={`inline-block h-3 rounded-full bg-white/22 blur-[2px] ${className}`}
-    />
+    <span className={className}>
+      <LockedValue label="Premium value locked" />
+    </span>
   );
 }
 

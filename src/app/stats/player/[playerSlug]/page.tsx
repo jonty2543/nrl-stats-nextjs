@@ -1,5 +1,6 @@
 import { auth } from "@clerk/nextjs/server";
 import Link from "next/link";
+import { ArrowIcon } from "@/components/site/ui";
 import { notFound } from "next/navigation";
 import { getServerProPlotAccess } from "@/lib/access/pro-access-server";
 import { isAccessibleSeason } from "@/lib/access/season-access";
@@ -152,34 +153,27 @@ export default async function PlayerGameLogPage({ params, searchParams }: Player
   const teammateRows = competition === "nrl" ? await fetchTeammateLookupRows(yearPool) : [];
 
   return (
-    <div className="space-y-8">
-      <Link
-        href="/stats"
-        className="inline-flex border-b border-nrl-accent pb-1 font-mono text-[9px] font-semibold uppercase tracking-[0.14em] text-nrl-text transition-colors hover:text-nrl-accent"
-      >
-        ← Back to player stats
+    <div className="space-y-6">
+      <Link href="/stats" className="site-text-action">
+        <ArrowIcon direction="left" /> Player stats
       </Link>
 
-      <section className="border-b border-nrl-border pb-8">
-        <div className="flex min-w-0 items-center gap-4 sm:gap-6">
-            <div className="grid h-24 w-24 shrink-0 place-items-center overflow-hidden border border-nrl-border bg-nrl-panel sm:h-28 sm:w-28">
-              <ImageWithFallback
-                sources={imageSources}
-                alt={playerName}
-                className="h-full w-full object-cover object-top"
-                loading="eager"
-                fetchPriority="high"
-              />
-            </div>
-            <div className="min-w-0">
-              <div className="font-mono text-[9px] font-semibold uppercase tracking-[0.14em] text-nrl-accent">
-                {[team, position, "Stats profile"].filter(Boolean).join(" · ")}
-              </div>
-              <h1 className="mt-2 truncate text-4xl leading-none text-nrl-text sm:text-7xl">{playerName}</h1>
-              <div className="mt-3 inline-flex border border-nrl-border bg-nrl-panel-2 px-3 py-1.5 font-mono text-[8px] font-semibold uppercase tracking-[0.12em] text-nrl-text">
-                {yearPool.join(" · ")} season · {rows.length} games
-              </div>
-            </div>
+      <section className="site-panel flex min-w-0 items-center gap-4 p-5 sm:gap-6">
+        <div className="grid h-20 w-20 shrink-0 place-items-center overflow-hidden rounded-full bg-nrl-panel-2 sm:h-24 sm:w-24">
+          <ImageWithFallback
+            sources={imageSources}
+            alt={playerName}
+            className="h-full w-full object-cover object-top"
+            loading="eager"
+            fetchPriority="high"
+          />
+        </div>
+        <div className="min-w-0">
+          <p className="site-eyebrow">{[team, position].filter(Boolean).join(" · ") || "Stats profile"}</p>
+          <h1 className="mt-1 truncate text-[length:var(--page-heading-size)] font-bold leading-tight tracking-[-0.035em] text-nrl-text">{playerName}</h1>
+          <p className="mt-1 text-[13px] text-nrl-muted">
+            {yearPool.join(", ")} · {rows.length} games
+          </p>
         </div>
       </section>
 

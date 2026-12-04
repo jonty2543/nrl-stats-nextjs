@@ -118,3 +118,15 @@ Redirects go in `next.config.ts` and are permanent. Add every new route to the p
 - Changes to the ai, articles and about pages.
 - Final images, which the user will supply after the first pass.
 - Colour changes, which will be reviewed after the first pass.
+
+## First-pass notes (4 December 2026)
+
+What changed from the plan during implementation:
+
+- **Next 16.4.6, not 16.4.2.** 16.4.2 has published security advisories fixed in 16.4.5+, so the upgrade uses the latest patch of the same minor.
+- **Stats tabs are Players · Teams · Plots · Rankings · Archetypes.** There is no separate Compare tool in the codebase (comparison lives inside Players and Teams), and Hub already redirected to Players, so neither got its own tab.
+- **Stats URL holds `view` and `season`.** `competition`, `sort` and `dir` are parsed and validated (`src/lib/site/stats-url.ts`), but the existing view components still keep competition and sorting in their own state. Wiring them up means changing each large view component. Left as follow-up.
+- **No `/matches/[id]` route yet.** Match detail opens in place on `/matches` and can be deep-linked as `/matches?round=…#lineups-match-…` (Betting already links this way). A standalone route would duplicate that loader.
+- **Fantasy tabs are sub-routes** (`/fantasy`, `/fantasy/players`, `/fantasy/draft`, `/fantasy/my-team`, `/fantasy/analysis`) shown as one tab row.
+- **Home images** are dashed placeholders (`ImageSlot`) with fixed aspect ratios: a 16:9 hero and four 4:3 feature previews.
+- Betting, Fantasy and Matches views keep their existing inner layouts. They pick up the new shell, colours, type and lock treatment, but their panels were not rebuilt one by one.

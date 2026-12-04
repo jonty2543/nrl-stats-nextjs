@@ -344,8 +344,8 @@ const PRO_PRICE_LABEL = "$5/month"
 const PRO_UNLOCK_COPY = `Pro ${PRO_PRICE_LABEL}`
 const FANTASY_LOCKED_VALUE_BOX_CLASS =
   "inline-flex h-5 w-12 items-center justify-center rounded border border-nrl-border/60 bg-[#1c2544]/65 text-slate-100"
-const FANTASY_LOCKED_VALUE_TEXT_CLASS = "blur-[7px] opacity-55 select-none"
-const FANTASY_LOCKED_METRIC_TEXT_CLASS = "select-none blur-[9px] opacity-50"
+const FANTASY_LOCKED_VALUE_TEXT_CLASS = "blur-[4px] opacity-45 select-none"
+const FANTASY_LOCKED_METRIC_TEXT_CLASS = "select-none blur-[4px] opacity-45"
 type FantasyTourTarget = "top-buys" | "my-team" | "find-value" | "draft-h2h" | "player-list"
 const FANTASY_TOUR_HIGHLIGHT_CLASS = "relative z-[140] ring-2 ring-emerald-300/75 shadow-[0_20px_55px_rgba(0,0,0,0.38)]"
 const FANTASY_TOUR_STEPS: Array<{

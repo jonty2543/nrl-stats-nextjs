@@ -89,7 +89,7 @@ export async function POST(request: Request) {
 
     const requestedPlan = await getRequestedPlan(request);
     const priceId = await getStripePriceIdForPlan(requestedPlan);
-    const billingReturnBaseUrl = `${baseUrl}/dashboard/billing/return`;
+    const billingReturnBaseUrl = `${baseUrl}/billing/return`;
 
     const session = await getStripe().checkout.sessions.create({
       mode: "subscription",

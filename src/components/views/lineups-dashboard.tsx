@@ -4584,7 +4584,7 @@ function LineupSelectors({
             const competition = event.target.value as LineupCompetition
             const competitionValue = competitionParam(competition)
             if (competitionValue) params.set("competition", competitionValue)
-            window.location.href = `/dashboard/lineups${params.toString() ? `?${params.toString()}` : ""}`
+            window.location.href = `/matches${params.toString() ? `?${params.toString()}` : ""}`
           }}
           className="w-full rounded-full border border-blue-300/35 bg-nrl-panel/90 px-4 py-2 text-xs font-black uppercase tracking-wide text-nrl-text shadow-[0_14px_30px_rgba(0,0,0,0.24)] outline-none transition-colors hover:border-nrl-accent/60 focus:border-nrl-accent"
         >
@@ -4606,7 +4606,7 @@ function LineupSelectors({
               const params = new URLSearchParams({ year: event.target.value })
               const competitionValue = competitionParam(selectedCompetition)
               if (competitionValue) params.set("competition", competitionValue)
-              window.location.href = `/dashboard/lineups?${params.toString()}`
+              window.location.href = `/matches?${params.toString()}`
             }}
             className="w-full rounded-full border border-blue-300/35 bg-nrl-panel/90 px-4 py-2 text-xs font-black uppercase tracking-wide text-nrl-text shadow-[0_14px_30px_rgba(0,0,0,0.24)] outline-none transition-colors hover:border-nrl-accent/60 focus:border-nrl-accent"
           >
@@ -4630,7 +4630,7 @@ function LineupSelectors({
               })
               const competitionValue = competitionParam(selectedCompetition)
               if (competitionValue) params.set("competition", competitionValue)
-              window.location.href = `/dashboard/lineups?${params.toString()}`
+              window.location.href = `/matches?${params.toString()}`
             }}
             className="w-full rounded-full border border-blue-300/35 bg-nrl-panel/90 px-4 py-2 text-xs font-black uppercase tracking-wide text-nrl-text shadow-[0_14px_30px_rgba(0,0,0,0.24)] outline-none transition-colors hover:border-nrl-accent/60 focus:border-nrl-accent"
           >

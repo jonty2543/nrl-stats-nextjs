@@ -2703,9 +2703,6 @@ export function PlotsDashboard({ initialPlayerData, availableYears, cupAvailable
             }}
           />
         </div>
-        <header className="border-b border-nrl-border pb-[18px] pt-[14px] sm:col-span-2">
-          <h1 className="text-[38px] leading-none text-nrl-text">Plots</h1>
-        </header>
         <div className="grid grid-cols-2 border border-nrl-border sm:col-span-2" role="tablist" aria-label="Plot sections">
           {["Players", "Teams"].map((section) => (
             <button

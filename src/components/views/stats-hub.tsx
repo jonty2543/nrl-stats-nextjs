@@ -71,7 +71,7 @@ function InsightCard({
   const primaryMetric = insight.metrics?.[2] ?? insight.metrics?.[0] ?? null;
   const firstMetric = insight.metrics?.[0] ?? null;
   const secondMetric = insight.metrics?.[1] ?? null;
-  const playerHref = insight.entityType === "player" ? `/dashboard/players/${playerSlug(insight.entityName)}` : null;
+  const playerHref = insight.entityType === "player" ? `/stats/player/${playerSlug(insight.entityName)}` : null;
 
   return (
     <article className="flex gap-3 rounded-lg border border-nrl-border bg-nrl-panel px-4 py-3 shadow-[0_18px_40px_rgba(0,0,0,0.22)]">

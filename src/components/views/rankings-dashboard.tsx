@@ -1126,7 +1126,7 @@ export function RankingsDashboard({ selectedYear, playerRows, teamRows, playerIm
                         </div>
                         <div className="min-w-0">
                           <Link
-                            href={`/dashboard/players/${playerSlug(entry.name)}${competition !== "nrl" ? `?competition=${competition}` : ""}`}
+                            href={`/stats/player/${playerSlug(entry.name)}${competition !== "nrl" ? `?competition=${competition}` : ""}`}
                             className="block truncate text-[12px] font-black text-nrl-text transition-colors hover:text-nrl-accent sm:text-xs"
                             title={entry.name}
                           >

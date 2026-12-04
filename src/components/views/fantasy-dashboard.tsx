@@ -2668,7 +2668,7 @@ function FantasyAnalyticsScatterPlot({
       </svg>
       {selectedPoint ? (
         <Link
-          href={`/dashboard/fantasy/${fantasyPlayerSlug(selectedPoint.name)}?from=fantasy`}
+          href={`/fantasy/player/${fantasyPlayerSlug(selectedPoint.name)}?from=fantasy`}
           className="group flex items-center gap-3 rounded-lg border border-nrl-border bg-nrl-panel-2 p-2.5 text-xs text-nrl-text transition-colors hover:border-nrl-accent/60 hover:bg-nrl-panel"
         >
           <div className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-full border border-nrl-border bg-nrl-panel text-xs font-semibold text-nrl-muted">
@@ -2963,7 +2963,7 @@ function GlobalStatVsFantasyScatterPlot({
       </div>
       {selectedPoint ? (
         <Link
-          href={`/dashboard/fantasy/${fantasyPlayerSlug(selectedPoint.name)}?from=fantasy`}
+          href={`/fantasy/player/${fantasyPlayerSlug(selectedPoint.name)}?from=fantasy`}
           className="group flex items-center gap-3 rounded-lg border border-nrl-border bg-nrl-panel-2 p-2.5 text-xs text-nrl-text transition-colors hover:border-nrl-accent/60 hover:bg-nrl-panel"
         >
           <div className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-full border border-nrl-border bg-nrl-panel text-xs font-semibold text-nrl-muted">
@@ -6162,7 +6162,7 @@ export function FantasyDashboard({
           <div className="grid grid-cols-3 gap-1.5 lg:grid-cols-4 lg:gap-2">
             <Link
               data-fantasy-tour="my-team"
-              href="/dashboard/fantasy/my-team"
+              href="/fantasy/my-team"
               onClick={() => setIsMyTeamPending(true)}
               className={`relative flex min-h-[46px] w-full scroll-mt-24 cursor-pointer items-center gap-2 overflow-hidden rounded-xl border border-[rgba(123,92,255,0.35)] bg-[#111832] px-2 py-1.5 text-left text-nrl-text shadow-[0_8px_16px_rgba(8,10,18,0.16)] transition-colors hover:border-nrl-accent/70 hover:bg-[#17213d] sm:min-h-[52px] sm:gap-3 sm:px-3 sm:py-2 ${
                 activeTourStep?.target === "my-team" ? FANTASY_TOUR_HIGHLIGHT_CLASS : ""
@@ -6192,7 +6192,7 @@ export function FantasyDashboard({
               <div className="contents">
                 <Link
                   data-fantasy-tour="find-value"
-                  href="/dashboard/fantasy/analytics"
+                  href="/fantasy/analysis"
                   onClick={() => setIsFantasyAnalyticsPending(true)}
                   className={`relative flex h-full min-h-[46px] w-full scroll-mt-24 cursor-pointer items-center justify-start gap-2 rounded-xl border px-2 py-1.5 text-left text-white shadow-[0_8px_16px_rgba(8,10,18,0.16)] transition-colors hover:border-nrl-accent/70 hover:bg-[#17213d] sm:min-h-[52px] sm:gap-3 sm:px-3 sm:py-2 ${
                     showFantasyAnalytics
@@ -6220,7 +6220,7 @@ export function FantasyDashboard({
                 >
                   {hasFantasyPlotAccess ? (
                     <Link
-                      href="/dashboard/fantasy/draft"
+                      href="/fantasy/draft"
                       onClick={() => setIsFantasyDraftPending(true)}
                       className="relative inline-flex h-full min-h-[46px] w-full items-center justify-start gap-2 rounded-xl px-2 py-1.5 text-left leading-tight text-white transition-colors hover:text-white sm:min-h-[52px] sm:gap-3 sm:px-3 sm:py-2"
                     >
@@ -6238,7 +6238,7 @@ export function FantasyDashboard({
                     </Link>
                   ) : (
                     <Link
-                      href="/dashboard/fantasy/draft"
+                      href="/fantasy/draft"
                       onClick={() => setIsFantasyDraftPending(true)}
                       className="relative flex h-full min-h-[46px] w-full items-center justify-start gap-2 rounded-xl px-2 py-1.5 text-left transition-colors sm:min-h-[52px] sm:gap-3 sm:px-3 sm:py-2"
                     >
@@ -6313,7 +6313,7 @@ export function FantasyDashboard({
 
       {showOwnedCards && showFantasyAnalyticsOnly ? (
         <div>
-          <FantasyBackLink href="/dashboard/fantasy" label="Back to Fantasy Dashboard" />
+          <FantasyBackLink href="/fantasy" label="Back to Fantasy Dashboard" />
         </div>
       ) : null}
 
@@ -6812,7 +6812,7 @@ export function FantasyDashboard({
               <div className="flex w-full min-w-0 flex-wrap items-center justify-between gap-2 sm:flex-nowrap sm:gap-1.5">
                 <div className="flex w-full min-w-0 flex-wrap items-center gap-1.5 sm:w-auto sm:shrink-0">
                   {showAllPlayersOnly ? (
-                    <FantasyBackLink href="/dashboard/fantasy" label="Back to Fantasy Dashboard" />
+                    <FantasyBackLink href="/fantasy" label="Back to Fantasy Dashboard" />
                   ) : null}
                   <label className="inline-flex min-h-[30px] shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-nrl-border bg-nrl-panel-2 px-2 text-[8px] font-bold uppercase tracking-wide text-nrl-muted sm:text-[9px] md:hidden">
                     <span>Tags</span>
@@ -6888,7 +6888,7 @@ export function FantasyDashboard({
             ) : (
               <div className="flex w-full items-center justify-between gap-2">
                 <Link
-                  href="/dashboard/fantasy/players"
+                  href="/fantasy/players"
                   onClick={() => setIsAllPlayersPending(true)}
                   className="inline-flex min-h-[30px] items-center gap-1.5 rounded-full border border-nrl-accent/50 bg-nrl-accent/10 px-3 py-1 text-[10px] font-bold uppercase tracking-wide text-nrl-accent transition-colors hover:border-nrl-accent"
                 >

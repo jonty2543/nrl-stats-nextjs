@@ -2199,12 +2199,6 @@ export function PlayerComparison({
       {competition === "international" ? (
         <div className="w-40"><Select label="Competition" value={internationalCompetition} options={INTERNATIONAL_COMPETITIONS.map((option) => ({ value: option.value, label: option.label }))} onChange={setInternationalCompetition} /></div>
       ) : null}
-      <header className="border-b border-nrl-border pb-5 pt-4 sm:pb-7 sm:pt-7">
-        <h1 className="text-5xl leading-none text-nrl-text sm:text-6xl">
-          Player Stats
-        </h1>
-      </header>
-
       <div className="grid grid-cols-2 border border-nrl-border" role="tablist" aria-label="Players view">
         <button
           type="button"
@@ -2380,7 +2374,7 @@ export function PlayerComparison({
                   <>
                     {sortedStatsTableRows.map((row, index) => {
                       const pinnedGroupLabel = statsTablePinnedGroupLabel(row, statsTableGroupBy);
-                      const profileHref = `/dashboard/players/${playerSlug(row.name)}${competition !== "nrl" ? `?competition=${competition}` : ""}`;
+                      const profileHref = `/stats/player/${playerSlug(row.name)}${competition !== "nrl" ? `?competition=${competition}` : ""}`;
                       return (
                       <tr
                         key={row.key}

@@ -8,7 +8,7 @@ interface FantasyBackLinkProps {
   label?: string
 }
 
-export function FantasyBackLink({ href = "/dashboard/fantasy", label = "Back to Fantasy Dashboard" }: FantasyBackLinkProps) {
+export function FantasyBackLink({ href = "/fantasy", label = "Back to Fantasy Dashboard" }: FantasyBackLinkProps) {
   const [isPending, setIsPending] = useState(false)
 
   return (

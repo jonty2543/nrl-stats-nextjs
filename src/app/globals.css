@@ -1,14 +1,23 @@
 @import "tailwindcss";
 
+/*
+ * Short Side NRL colours, laid out with Short Side NBA's design roles.
+ * Change a colour here and it updates everywhere (Tailwind `nrl-*` utilities
+ * and the site shell variables below both read these tokens).
+ */
 @theme {
   --color-nrl-bg: #111733;
   --color-nrl-inset: #0e1b34;
   --color-nrl-panel: #11203d;
   --color-nrl-panel-2: #172746;
+  --color-nrl-hover: #1d3054;
   --color-nrl-accent: #00f58a;
+  --color-nrl-accent-ink: #0e1b34;
   --color-nrl-text: #f5f7ff;
   --color-nrl-muted: #9aa4bf;
   --color-nrl-border: #354971;
+  --color-nrl-positive: #00f58a;
+  --color-nrl-danger: #ff4d7d;
 
   --color-chart-primary: #00f58a;
   --color-chart-secondary: #a78bfa;
@@ -22,56 +31,41 @@
 
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  --font-display: var(--font-landing-display);
 }
 
+/* NBA design roles mapped to NRL colours. */
 :root {
-  --app-bg-base: #c9d1de;
-  --app-bg-gradient: radial-gradient(1200px 600px at 15% 10%, #d7dee9 0%, #c9d1de 55%, #bcc5d3 100%);
-}
-
-html[data-theme="light"] {
-  color-scheme: light;
-  --color-nrl-bg: #c9d1de;
-  --color-nrl-panel: #ecf1fb;
-  --color-nrl-panel-2: #e3ebf8;
-  --color-nrl-accent: #00b765;
-  --color-percentile-top: var(--color-nrl-accent);
-  --color-nrl-text: #111418;
-  --color-nrl-muted: #2f3642;
-  --color-nrl-border: #b9c7e3;
-  --color-chart-primary: #00be6a;
-  --color-chart-secondary: #8c6cf0;
-  --color-chart-tertiary: #f3a23d;
-  --color-chart-trendline: #e94b82;
-  --app-bg-base: #c9d1de;
-  --app-bg-gradient: radial-gradient(1200px 600px at 15% 10%, #d7dee9 0%, #c9d1de 55%, #bcc5d3 100%);
-}
-
-html[data-theme="dark"] {
   color-scheme: dark;
-  --app-bg-base: #111733;
-  --app-bg-gradient:
-    radial-gradient(circle at top left, rgba(92, 108, 220, 0.18), transparent 36%),
-    radial-gradient(circle at 72% 18%, rgba(70, 92, 180, 0.08), transparent 28%),
-    radial-gradient(circle at bottom right, rgba(58, 84, 176, 0.16), transparent 34%),
-    linear-gradient(180deg, #111733 0%, #10162f 48%, #0f142b 100%);
+  --background: var(--color-nrl-bg);
+  --surface-deep: var(--color-nrl-inset);
+  --surface: var(--color-nrl-panel);
+  --surface-strong: var(--color-nrl-panel-2);
+  --surface-hover: var(--color-nrl-hover);
+  --line: var(--color-nrl-border);
+  --foreground: var(--color-nrl-text);
+  --muted: var(--color-nrl-muted);
+  --accent: var(--color-nrl-accent);
+  --accent-rgb: 0 245 138;
+  --accent-ink: var(--color-nrl-accent-ink);
+  --positive: var(--color-nrl-positive);
+  --danger: var(--color-nrl-danger);
+  --page-heading-size: 32px;
+  --site-gutter: 24px;
+  --site-max: 1440px;
+  --header-height: 68px;
 }
 
 @media (max-width: 767px) {
-  html[data-theme="dark"] {
-    --app-bg-gradient:
-      radial-gradient(520px 280px at 8% 0%, rgba(92, 108, 220, 0.18), transparent 64%),
-      radial-gradient(420px 260px at 78% 12%, rgba(70, 92, 180, 0.08), transparent 62%),
-      radial-gradient(520px 360px at 82% 78%, rgba(58, 84, 176, 0.12), transparent 68%),
-      linear-gradient(180deg, #111733 0%, #10162f 48%, #0f142b 100%);
+  :root {
+    --page-heading-size: 26px;
+    --site-gutter: 16px;
   }
 }
 
 body {
-  background-color: var(--app-bg-base);
-  background-image: var(--app-bg-gradient);
-  background-attachment: fixed;
-  color: var(--color-nrl-text);
+  background-color: var(--background);
+  color: var(--foreground);
   font-family: var(--font-sans);
   min-height: 100vh;
   overflow-x: clip;
@@ -80,6 +74,25 @@ body {
 html {
   font-size: 90%;
   overflow-x: clip;
+  scroll-padding-top: calc(var(--header-height) + 24px);
+}
+
+::selection {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+main:focus {
+  outline: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
 }
 
 button {
@@ -88,11 +101,6 @@ button {
 
 button:disabled {
   cursor: not-allowed;
-}
-
-.home-hero-interactive-bg {
-  position: relative;
-  isolation: isolate;
 }
 
 .rugby-loader {

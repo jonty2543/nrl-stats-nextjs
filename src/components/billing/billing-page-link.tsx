@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-export const BILLING_PAGE_HREF = "/dashboard/billing";
+export const BILLING_PAGE_HREF = "/billing";
 
 interface BillingPageLinkProps {
   children: ReactNode;

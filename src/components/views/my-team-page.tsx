@@ -2015,7 +2015,7 @@ function PlayerToken({
             ) : null}
             {fantasyPlayer ? (
               <Link
-                href={`/dashboard/fantasy/${encodeURIComponent(fantasyPlayerSlug(fantasyPlayer.name))}?from=my-team`}
+                href={`/fantasy/player/${encodeURIComponent(fantasyPlayerSlug(fantasyPlayer.name))}?from=my-team`}
                 className="block rounded-md px-2.5 py-2 text-xs font-bold text-nrl-text transition-colors hover:bg-nrl-accent/10 hover:text-nrl-accent"
               >
                 Player Profile
@@ -2941,7 +2941,7 @@ export function MyTeamPage({ fantasyPlayers, fantasyCoachPlayers, lineupsProject
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
-          href="/dashboard/fantasy"
+          href="/fantasy"
           onClick={() => setIsBackPending(true)}
           aria-label="Back to Fantasy Dashboard"
           title="Back to Fantasy Dashboard"

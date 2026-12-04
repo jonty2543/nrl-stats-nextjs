@@ -6007,7 +6007,7 @@ function MarketSection({
           </div>
           {dateGroups.map((group, groupIndex) => {
             const { home, away } = parseMatch(group.match);
-            const lineupHref = lineupLinksByMatchKey[`${group.date}|${buildMatchGroupKey(group.match)}`] ?? "/dashboard/lineups";
+            const lineupHref = lineupLinksByMatchKey[`${group.date}|${buildMatchGroupKey(group.match)}`] ?? "/matches";
             const teamListsProcessed = hasAnnouncedLineupsForGroup(group, lineupPlayersByMatch);
             const kickoffKey = buildMatchKickoffKey(group.date, group.match);
             const eventKickoff = kickoffKey ? tryscorerKickoffsByMatch[kickoffKey] ?? null : null;

@@ -1570,7 +1570,7 @@ export function FantasyDraftPricingPage({
       <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
-          href="/dashboard/fantasy"
+          href="/fantasy"
           onClick={() => setIsBackPending(true)}
           aria-label="Back to Fantasy Dashboard"
           title="Back to Fantasy Dashboard"

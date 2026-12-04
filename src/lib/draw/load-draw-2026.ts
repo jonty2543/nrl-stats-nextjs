@@ -5,7 +5,7 @@ import type { Draw2026Data, Draw2026Row } from "./types"
 const PAGE_SIZE = 1000
 const DRAW_LOGO_TIMEOUT_MS = 1500
 
-function normaliseTeamKey(value: unknown): string {
+export function normaliseTeamKey(value: unknown): string {
   return String(value ?? "")
     .replace(/-/g, " ")
     .toLowerCase()

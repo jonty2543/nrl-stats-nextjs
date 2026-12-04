@@ -3,6 +3,11 @@ import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
 const isPublicRoute = createRouteMatcher([
   "/",
   "/dashboard(.*)",
+  "/betting(.*)",
+  "/stats(.*)",
+  "/fantasy(.*)",
+  "/matches(.*)",
+  "/billing(.*)",
   "/api/ai/chat(.*)",
   "/api/fantasy-draft-pricing/screenshot(.*)",
   "/api/fantasy/player-comments(.*)",

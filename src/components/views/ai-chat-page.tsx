@@ -907,7 +907,7 @@ export function AiChatPage({
             {quotaReached ? (
               <div className="pointer-events-auto mb-2 rounded-xl border border-amber-400/25 bg-amber-400/10 px-4 py-2 text-xs font-medium text-amber-100">
                 {formatQuotaReachedMessage(plan, chatLimit, chatQuotaPeriodLabel)}{" "}
-                <Link href="/dashboard/billing" className="font-semibold text-nrl-accent underline underline-offset-2">
+                <Link href="/billing" className="font-semibold text-nrl-accent underline underline-offset-2">
                   Upgrade plan
                 </Link>
               </div>

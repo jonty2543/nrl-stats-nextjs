@@ -7,7 +7,7 @@ import Link from "next/link";
 import { BillingPageLink } from "@/components/billing/billing-page-link";
 import { PlayerImageWithFallback } from "@/components/ui/player-image-with-fallback";
 import { hasPremiumAccess } from "@/lib/access/pro-access";
-import { LockedValue } from "@/components/site/ui";
+import { LockedValue, Panel, PanelHeading, DataTable } from "@/components/site/ui";
 import {
   BET_SCORE_SUSPICIOUS_EDGE_THRESHOLD_PP,
   buildBetRatingMarketSignals,
@@ -5059,7 +5059,7 @@ function BestBetsHero({
   };
 
   return (
-    <section
+    <Panel
       data-betting-tour="best-bets"
       className={`scroll-mt-24 overflow-hidden rounded-lg border border-nrl-border bg-[#10162f]/96 shadow-[0_14px_36px_rgba(0,0,0,0.22)] ${
         isTourActive ? BETTING_TOUR_HIGHLIGHT_CLASS : ""
@@ -5599,7 +5599,7 @@ function BestBetsHero({
           ) : null}
         </div>
       )}
-    </section>
+    </Panel>
   );
 }
 
@@ -5998,13 +5998,8 @@ function MarketSection({
       {showGameJumpSidebar ? <GameJumpSidebar groups={activeGroups} teamLogos={teamLogos} /> : null}
       <div className="space-y-7">
         {[...groupsByDate.entries()].map(([date, dateGroups]) => (
-          <section key={date} className="space-y-7 rounded-xl border border-nrl-border bg-nrl-panel p-3 sm:p-4">
-          <div className="flex items-center gap-3">
-            <h2 className={`${BETTING_PANEL_HEADER_CLASS} shrink-0 text-white`}>
-              {formatDateLabel(date)}
-            </h2>
-            <div className="h-px flex-1 bg-nrl-border/70" />
-          </div>
+          <Panel key={date} className="space-y-7" labelledBy={`betting-date-${date}`}>
+          <PanelHeading id={`betting-date-${date}`} title={formatDateLabel(date)} />
           {dateGroups.map((group, groupIndex) => {
             const { home, away } = parseMatch(group.match);
             const lineupHref = lineupLinksByMatchKey[`${group.date}|${buildMatchGroupKey(group.match)}`] ?? "/matches";
@@ -6442,7 +6437,7 @@ function MarketSection({
                     );
                   })}
                     </div>
-                    <div className="hidden overflow-x-auto md:block">
+                    <DataTable label={`${group.match} ${group.market} odds`} className="hidden md:block">
                   <table className={`${group.market === "Tryscorer" ? "w-auto min-w-max lg:w-full lg:min-w-[1100px]" : "w-full min-w-[1000px]"} border-collapse text-xs`}>
                     <thead>
                       <tr className="border-b border-nrl-border text-left text-nrl-muted">
@@ -6771,13 +6766,13 @@ function MarketSection({
                       })}
                     </tbody>
                   </table>
-                    </div>
+                    </DataTable>
                   </>
                 )}
               </article>
             );
           })}
-          </section>
+          </Panel>
         ))}
       </div>
     </div>

@@ -1,6 +1,7 @@
 "use client";
 
 import { PlayerImageWithFallback } from "@/components/ui/player-image-with-fallback";
+import { HALVES_LEFT_COLOR, HALVES_RIGHT_COLOR, halvesTotalLabel } from "@/lib/plots/halves-pairing-style";
 import type { HalvesPairingPoint, PlayerAttackComparisonStat } from "@/lib/data/player-attack";
 
 interface HalvesPairingBarsProps {
@@ -10,8 +11,8 @@ interface HalvesPairingBarsProps {
   minimumGames: number;
 }
 
-const LEFT_COLOR = "#a78bfa";
-const RIGHT_COLOR = "#10f08b";
+const LEFT_COLOR = HALVES_LEFT_COLOR;
+const RIGHT_COLOR = HALVES_RIGHT_COLOR;
 
 function normalisePlayerName(value: string): string {
   return value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
@@ -25,9 +26,7 @@ function PlayerFace({ player, src, color }: { player: string; src?: string; colo
   );
 }
 
-function totalLabel(value: number): string {
-  return Math.round(value).toLocaleString("en-AU");
-}
+const totalLabel = halvesTotalLabel;
 
 export function HalvesPairingBars({ pairings, stat, playerFaceImages, minimumGames }: HalvesPairingBarsProps) {
   if (pairings.length === 0) {

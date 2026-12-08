@@ -26,6 +26,7 @@ const isPublicRoute = createRouteMatcher([
   "/api/admin/refresh-betting-snapshot",
   "/api/admin/capture-fantasy-ownership-snapshot(.*)",
   "/api/archetypes(.*)",
+  "/api/chart",
   "/sign-in(.*)",
   "/sign-up(.*)",
 ]);

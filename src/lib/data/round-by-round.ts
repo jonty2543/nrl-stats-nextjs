@@ -1,5 +1,6 @@
 import type { PlayerStat, TeamStat } from "./types";
 import { positionFromRow } from "./player-attack";
+import type { BarSlot } from "@/lib/charts/bar-chart-layout";
 
 export const ROUND_BY_ROUND_STATS = {
   "Run metres": "All Run Metres", Runs: "All Runs", Receipts: "Receipts", Passes: "Passes",
@@ -52,3 +53,29 @@ export function gameTrend(points: { year: string; value: number | null }[], wind
   });
   return { average, volatility: average ? deviation / Math.abs(average) * 100 : null, rolling, games: values.length };
 }
+
+export type RoundByRoundPoint = ReturnType<typeof buildRoundByRound>[number];
+
+/** Every round present in the dataset (the chart's x axis), ascending. */
+export function roundsInRows(rows: RoundRow[]): number[] {
+  return [...new Set(rows.map((row) => Number(row.Round)))].filter(Number.isFinite).sort((a, b) => a - b);
+}
+
+/** One bar slot per round, shared by the site chart and the PNG endpoint. */
+export function roundByRoundSlots(points: RoundByRoundPoint[], rounds: number[]): BarSlot[] {
+  return rounds.map((round) => {
+    const point = points.find((item) => item.round === round);
+    return {
+      key: round,
+      label: `R${round}`,
+      value: point?.value ?? null,
+      title: point
+        ? `${point.label} vs ${point.opponent ?? "unknown"}: ${point.value?.toFixed(1) ?? "No data"}`
+        : `Round ${round}: no game recorded`,
+    };
+  });
+}
+
+/** Page frame for the Round by Round chart (viewBox units). */
+export const ROUND_BY_ROUND_FRAME = { height: 300, top: 20, bottom: 48, left: 48, right: 16 } as const;
+export const roundByRoundWidth = (roundCount: number) => Math.max(720, roundCount * 34 + 64);

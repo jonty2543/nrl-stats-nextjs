@@ -1,5 +1,5 @@
 /* Home: NBA layout — intro, this round's fixtures, feature panels and leaders. */
-.home-page.site-page { --site-max: 1440px; display: grid; gap: 24px; padding-top: 32px; }
+.home-page.site-page { display: grid; gap: 24px; padding-top: 32px; }
 .home-intro { position: relative; isolation: isolate; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 32px; padding-block: 8px 24px; }
 .home-intro::before { content: ""; position: absolute; z-index: -1; top: -48px; bottom: -24px; left: 50%; width: 100vw; transform: translateX(-50%); background: url("/hero-navy-pattern.svg") center / cover no-repeat; opacity: .8; mask-image: linear-gradient(transparent, #000 12%, #000 75%, transparent); pointer-events: none; }
 .home-intro h1 { margin: 20px 0; font: 700 clamp(36px, 4vw, 60px)/1.08 var(--font-sans), sans-serif; letter-spacing: -.045em; }

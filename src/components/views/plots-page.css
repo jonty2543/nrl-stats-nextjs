@@ -1,0 +1,27 @@
+/* NBA-style plot workspace, using the NRL palette and existing chart controls. */
+.plots-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; min-width: 0; }
+.plots-page .site-page-header { margin-bottom: 0; align-items: center; }
+.plots-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px 24px; }
+.plots-competition > div { height: 34px; gap: 12px; border: 0; }
+.plots-competition button { border-radius: 6px; padding-inline: 7px; font-size: 11px; letter-spacing: 0; }
+.plots-competition button img { width: 18px; height: 18px; }
+.plots-view-tabs { display: flex; align-items: stretch; gap: 16px; overflow-x: auto; min-width: 0; border-block: 1px solid var(--line); scrollbar-width: thin; }
+.plots-view-tabs button { flex: 0 0 auto; min-height: 40px; padding: 8px 4px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.plots-view-tabs button:hover { color: var(--foreground); }
+.plots-view-tabs button[aria-pressed="true"] { color: var(--accent); border-bottom-color: var(--accent); }
+.plots-workspace { display: grid; gap: 24px; min-width: 0; }
+.plots-chart-card { min-width: 0; overflow: hidden; border: 0; border-radius: 0; background: transparent; }
+.plots-chart-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.plots-chart-heading h2 { margin: 0; font-size: 14px; font-weight: 600; line-height: 1.4; }
+.plots-chart-card > .relative { padding: 8px 0 0; }
+.plots-chart-card > .border-b { padding-inline: 0; }
+.plots-pro-chart { padding-top: 20px; border-top: 1px solid var(--line); }
+@media (max-width: 767px) {
+  .plots-page { gap: 20px; }
+  .plots-competition { max-width: 100%; padding-left: 0; }
+  .plots-competition > div { gap: 8px; }
+  .plots-view-tabs { gap: 12px; }
+  .plots-chart-heading { padding: 10px 0; }
+}
+
+

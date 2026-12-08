@@ -70,8 +70,9 @@ export async function PlotsView({ state }: { state: StatsUrlState }) {
     isAccessibleSeason(year, canAccessLoginSeason, "stats", canAccessProSeason)
   );
   const yearOptions = unlockedYears.length > 0 ? unlockedYears : competitionYears.slice(0, 1);
-  const initialYear = state.season?.split(",").find((year) => yearOptions.includes(year)) ?? yearOptions[0] ?? "";
-  const initialPlayerDataPromise = initialYear ? fetchPlayerStats([initialYear], competition) : Promise.resolve([]);
+  const defaultYears = ["2026"].filter((year) => yearOptions.includes(year)).join(",");
+  const initialYear = state.season?.split(",").filter((year) => yearOptions.includes(year)).join(",") || defaultYears || yearOptions[0] || "";
+  const initialPlayerDataPromise = initialYear ? fetchPlayerStats(initialYear.split(","), competition) : Promise.resolve([]);
   const [teamLogos, playerImages, initialPlayerData, cupAvailableYears, internationalAvailableYears, originAvailableYears] = await Promise.all([
     teamLogosPromise,
     playerImagesPromise,

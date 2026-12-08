@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { createBettingPreview } from "@/lib/betting/preview-data";
 import { auth } from "@clerk/nextjs/server";
 import { headers } from "next/headers";
 import { BettingDashboard } from "@/components/views/betting-dashboard";
@@ -286,15 +288,23 @@ function buildTeamFormByMatchKey(games: BettingSummaryGame[]): Record<string, st
   );
 }
 
-export default async function BettingPage() {
+export default async function BettingPage({ searchParams }: { searchParams: Promise<{ preview?: string }> }) {
+  const params = await searchParams;
+  const localhostRequest = await isLocalhostRequest();
+  const canPreview = process.env.NODE_ENV === "development" && localhostRequest;
+  if (canPreview && params.preview !== "0") {
+    const preview = createBettingPreview();
+    const prepared = await readPreparedBettingSnapshot();
+    const teamLogos = { ...prepared?.teamLogos, ...prepared?.summary.teamLogos };
+    return <BettingDashboard {...preview} teamLogos={teamLogos} preview canAccessPremium />;
+  }
   const { userId } = await auth();
-  const [prepared, canAccessPremium, localhostRequest] = await Promise.all([
+  const [prepared, canAccessPremium] = await Promise.all([
     readPreparedBettingSnapshot(),
     getServerPremiumAccess(userId),
-    isLocalhostRequest(),
   ]);
   if (!prepared) {
-    return <div role="status" className="border border-nrl-border bg-nrl-panel p-5 text-sm text-nrl-muted">Betting data is temporarily unavailable. The prepared snapshot needs a successful refresh.</div>;
+    return <div role="status" className="border border-nrl-border bg-nrl-panel p-5 text-sm text-nrl-muted">Betting data is temporarily unavailable. The prepared snapshot needs a successful refresh. {canPreview ? <Link className="site-text-action" href="/betting?preview=1">Preview sample markets</Link> : null}</div>;
   }
   const { odds: snapshot, summary: bettingSummary, playerImages, teamLogos } = prepared;
   const lineupsFilteredSnapshot = filterTryscorersToLineups(
@@ -313,6 +323,7 @@ export default async function BettingPage() {
 
   return (
     <>
+    {canPreview ? <div className="mb-4"><Link className="site-text-action" href="/betting?preview=1">Preview sample markets</Link></div> : null}
     <BettingSnapshotStatus preparedAt={prepared.preparedAt} sourceAt={snapshot.generatedAt} />
     <BettingDashboard
       snapshot={visibleSnapshot}

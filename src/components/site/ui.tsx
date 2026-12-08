@@ -4,12 +4,10 @@ import type { ReactNode, HTMLAttributes } from "react";
 /** Page title block that sits at the top of every section. */
 export function PageHeader({
   title,
-  description,
   eyebrow,
   children,
 }: {
   title: ReactNode;
-  description?: ReactNode;
   eyebrow?: ReactNode;
   children?: ReactNode;
 }) {
@@ -18,7 +16,6 @@ export function PageHeader({
       <div>
         {eyebrow ? <p className="site-eyebrow">{eyebrow}</p> : null}
         <h1>{title}</h1>
-        {description ? <p className="site-page-description">{description}</p> : null}
       </div>
       {children ? <div className="site-page-header-actions">{children}</div> : null}
     </header>
@@ -98,9 +95,9 @@ export interface SectionTab {
 }
 
 /** One row of section tabs (Stats views, Fantasy tools). Scrolls sideways on phones. */
-export function SectionTabs({ label, tabs }: { label: string; tabs: SectionTab[] }) {
+export function SectionTabs({ label, tabs, className = "" }: { label: string; tabs: SectionTab[]; className?: string }) {
   return (
-    <nav className="site-section-tabs" aria-label={label}>
+    <nav className={`site-section-tabs ${className}`.trim()} aria-label={label}>
       {tabs.map((tab) => (
         <Link key={tab.href} href={tab.href} aria-current={tab.active ? "page" : undefined} scroll={false}>
           {tab.label}

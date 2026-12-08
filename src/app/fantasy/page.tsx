@@ -16,5 +16,5 @@ export default async function FantasyPage({ searchParams }: { searchParams: Prom
     analysis: { title: "Fantasy analysis", description: "Explore fantasy trends and the statistics behind them.", content: <Analysis /> },
   };
   const tool = tools[view as keyof typeof tools] ?? tools.players;
-  return <><PageHeader title={tool.title} description={tool.description} />{tool.content}</>;
+  return <><PageHeader title={tool.title} />{tool.content}</>;
 }

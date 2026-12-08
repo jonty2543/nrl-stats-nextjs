@@ -12,39 +12,65 @@
   font-size: 9px;
 }
 
-.player-stats-filters .grid {
+:is(.player-stats-filters, .team-stats-filters) .grid {
   gap: 10px;
 }
 
-.player-stats-filters input,
-.player-stats-filters select {
+:is(.player-stats-filters, .team-stats-filters) input,
+:is(.player-stats-filters, .team-stats-filters) select {
   height: 30px;
   padding-left: 9px;
   font-size: 10px;
 }
 
-.player-stats-filters button {
+:is(.player-stats-filters, .team-stats-filters) button {
   height: 34px;
   font-size: 9px;
   letter-spacing: .08em;
 }
 
-.player-stats-table table {
+:is(.player-stats-table, .team-stats-table) {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+:is(.player-stats-table, .team-stats-table) :is(th, td) {
+  background: var(--background);
+  border-right: 0;
+  box-shadow: none;
+}
+
+:is(.player-stats-table, .team-stats-table) :is(thead th, tbody tr) {
+  border-bottom-color: color-mix(in srgb, var(--foreground) 8%, transparent);
+}
+
+:is(.player-stats-table, .team-stats-table) tbody tr:hover > td {
+  background: color-mix(in srgb, var(--background) 96%, var(--foreground));
+}
+
+.player-stats-table :is(th, td):first-child,
+.team-stats-table .team-stats-identity {
+  border-right: 1px solid color-mix(in srgb, var(--foreground) 8%, transparent);
+}
+
+:is(.player-stats-table, .team-stats-table) table {
   min-width: 1850px;
 }
 
-.player-stats-table thead th {
+:is(.player-stats-table, .team-stats-table) thead th {
   height: 36px;
   padding: 0 10px;
   font-size: 9px;
   letter-spacing: .07em;
 }
 
-.player-stats-table tbody tr {
+:is(.player-stats-table, .team-stats-table) tbody tr {
   height: 48px;
 }
 
-.player-stats-table td {
+:is(.player-stats-table, .team-stats-table) td {
   padding: 6px 10px;
   font-size: 11px;
 }
@@ -77,3 +103,5 @@
   margin-top: 4px;
   font-size: 7px;
 }
+
+.team-stats-table :is(th, td).team-stats-identity { width: 200px; min-width: 200px; max-width: 200px; }

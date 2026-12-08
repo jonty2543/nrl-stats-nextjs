@@ -1,7 +1,7 @@
 import { auth } from "@clerk/nextjs/server"
 import { FantasyDraftPricingPage } from "@/components/views/fantasy-draft-pricing-page"
 import { getServerProPlotAccess } from "@/lib/access/pro-access-server"
-import { loadDraw2026Data } from "@/lib/draw/load-draw-2026"
+import { loadUpcomingDrawData } from "@/lib/draw/load-draw-2026"
 import { fetchFantasyPlayersSnapshot, fetchLatestFantasyOwnershipBaselineSnapshot, fetchLineupsProjectionsByPlayerId } from "@/lib/fantasy/nrl"
 import {
   fetchPlayerFantasySd5yFromSupabase,
@@ -41,7 +41,7 @@ export default async function FantasyDraftPricingRoutePage() {
     fetchCoachProjectionsRaw(),
     fetchLineupsProjectionsByPlayerId(),
     fetchLatestFantasyOwnershipBaselineSnapshot(),
-    loadDraw2026Data().catch(() => null),
+    loadUpcomingDrawData().catch(() => null),
     fetchPlayerFantasySd5yFromSupabase().catch(() => []),
     fetchPositionFantasySd5yFromSupabase().catch(() => []),
   ])

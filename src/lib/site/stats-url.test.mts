@@ -4,9 +4,9 @@ import { parseStatsUrlState, statsHref } from "./stats-url";
 
 const seasons = ["2026", "2025", "2024"];
 
-test("missing params fall back to the players view and default competition", () => {
+test("missing params fall back to the plots view and default competition", () => {
   assert.deepEqual(parseStatsUrlState({}, seasons), {
-    view: "players",
+    view: "plots",
     season: null,
     competition: "nrl",
     sort: null,
@@ -24,7 +24,7 @@ test("valid params are kept", () => {
 test("unknown view, season, competition and direction use defaults", () => {
   assert.deepEqual(
     parseStatsUrlState({ view: "report", season: "1999", competition: "afl", dir: "sideways" }, seasons),
-    { view: "players", season: null, competition: "nrl", sort: null, dir: "desc" },
+    { view: "plots", season: null, competition: "nrl", sort: null, dir: "desc" },
   );
 });
 
@@ -38,8 +38,8 @@ test("repeated params use the first value", () => {
 });
 
 test("hrefs omit default values", () => {
-  assert.equal(statsHref({ view: "players" }), "/stats");
-  assert.equal(statsHref({ view: "plots", competition: "nrl" }), "/stats?view=plots");
+  assert.equal(statsHref({ view: "players" }), "/stats?view=players");
+  assert.equal(statsHref({ view: "plots", competition: "nrl" }), "/stats");
   assert.equal(
     statsHref({ view: "teams", season: "2025", competition: "origin", sort: "stat:Points", dir: "asc" }),
     "/stats?view=teams&season=2025&competition=origin&sort=stat%3APoints&dir=asc",
@@ -48,7 +48,7 @@ test("hrefs omit default values", () => {
 
 
 test("table sorts accept real stat names with spaces, and reject unknown columns", () => {
-  assert.equal(parseStatsUrlState({ sort: "stat:All Run Metres" }, seasons).sort, "stat:All Run Metres");
+  assert.equal(parseStatsUrlState({ view: "players", sort: "stat:All Run Metres" }, seasons).sort, "stat:All Run Metres");
   assert.equal(parseStatsUrlState({ view: "teams", sort: "name", dir: "asc" }, seasons).sort, null);
   assert.equal(parseStatsUrlState({ sort: "not_a_stat", dir: "asc" }, seasons).dir, "desc");
 });

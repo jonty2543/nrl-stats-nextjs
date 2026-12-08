@@ -1,0 +1,25 @@
+.stats-filter-bar { min-width: 0; }
+.stats-filter-primary, .stats-filter-extra { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: end; gap: 8px; }
+.stats-filter-bar :is(.stats-filter-primary, .stats-filter-extra) > * { min-width: 0; width: auto; max-width: 100%; }
+.stats-filter-bar :is(.stats-filter-primary, .stats-filter-extra) > div > label { min-width: 0; width: 100%; }
+.stats-filter-bar :is(.stats-filter-primary, .stats-filter-extra) > label { display: flex; flex-direction: column; gap: 2px; }
+.stats-filter-bar :is(label, label > span, legend, .stats-filter-primary > div > span, .stats-filter-extra > div > span) { margin-bottom: 0; font-size: 8px; font-weight: 500; text-transform: none; letter-spacing: 0; line-height: 1.3; }
+.stats-filter-bar input:not([type="checkbox"]):not([type="range"]), .stats-filter-bar select { width: 100%; min-width: 0; height: 26px; padding-block: 0; font-size: 9px; }
+.stats-filter-bar summary { font-size: 9px; }
+.stats-filter-bar label > input { border: 1px solid var(--line); border-radius: 6px; background: var(--surface-deep); color: var(--foreground); padding-inline: 8px; }
+.stats-filter-status { display: flex; align-items: center; gap: 10px; min-height: 36px; margin-top: 6px; }
+.stats-filter-toggle { display: inline-flex; flex-shrink: 0; align-items: center; gap: 6px; padding: 4px 0; border: 0; background: transparent; font-size: 10px; font-weight: 400; color: var(--muted); cursor: pointer; }
+.stats-filter-toggle:hover { color: var(--foreground); }
+.stats-filter-applied { min-width: 0; color: var(--muted); font-size: 9px; line-height: 1.5; }
+.stats-filter-reset { flex-shrink: 0; margin-left: auto; padding: 5px 0 5px 8px; color: var(--muted); font-size: 10px; cursor: pointer; }
+.stats-filter-reset:hover { color: var(--accent); }
+.stats-filter-extra { margin-top: 4px; padding: 12px 0 0; border-top: 1px solid var(--line); }
+.stats-filter-extra[hidden] { display: none; }
+.stats-filter-extra > * { align-self: end; }
+.stats-filter-wide { grid-column: 1 / -1; }
+@media (max-width: 420px) { .stats-filter-primary, .stats-filter-extra { gap: 8px; } }
+/* Beat the site-wide 12px minimum for small text so four filters fit per row. */
+.site-page .stats-filter-bar :is(select, input:not([type="checkbox"]):not([type="range"]), summary) { font-size: 9px; }
+.site-page .stats-filter-bar :is(label, label > span, legend) { font-size: 8px; }
+.site-page .stats-filter-bar :is(.stats-filter-primary, .stats-filter-extra) > button { height: 26px; font-size: 9px; }
+.site-page .matchup-heatmap-table :is(th, td, th button) { font-size: 10px; }

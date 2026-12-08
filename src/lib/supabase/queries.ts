@@ -742,7 +742,18 @@ function roundToSort(raw: string | null | undefined): number | null {
     if (s.toLowerCase().includes(key.toLowerCase())) return value;
   }
   const m = s.match(/(\d+)/);
-  return m ? parseInt(m[1], 10) : null;
+  if (m) return parseInt(m[1], 10);
+  // Tournament knockouts (e.g. World Cup) have no round number.
+  const knockout = tournamentKnockoutRound(s);
+  return knockout ? knockout.sort : null;
+}
+
+function tournamentKnockoutRound(value: string): { sort: number; label: string } | null {
+  const s = value.trim().toLowerCase();
+  if (/quarter/.test(s)) return { sort: 29, label: "QF" };
+  if (/semi/.test(s)) return { sort: 30, label: "SF" };
+  if (/^(the )?final$/.test(s)) return { sort: 31, label: "F" };
+  return null;
 }
 
 function roundToLabel(raw: string | null | undefined): string {
@@ -752,7 +763,7 @@ function roundToLabel(raw: string | null | undefined): string {
     if (s.toLowerCase().includes(key.toLowerCase())) return value;
   }
   const m = s.match(/(\d+)/);
-  return m ? m[1] : s;
+  return m ? m[1] : tournamentKnockoutRound(s)?.label ?? s;
 }
 
 // ---------------------------------------------------------------------------
@@ -1767,7 +1778,8 @@ function buildPlayerStatsRows(
     if ((cleaned["Mins Played"] as number) <= 0) continue;
 
     // Deduplicate
-    const dedupeKey = `${cleaned["Name"]}|${cleaned["Round"]}|${cleaned["Year"]}|${raw.competition_id ?? ""}`;
+    // Include the match date so unnumbered rounds (e.g. Semi Final and Final) never collide.
+    const dedupeKey = `${cleaned["Name"]}|${cleaned["Round"]}|${cleaned["Year"]}|${raw.competition_id ?? ""}|${matchDate}`;
     if (seen.has(dedupeKey)) continue;
     seen.add(dedupeKey);
 

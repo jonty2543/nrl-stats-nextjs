@@ -11,7 +11,7 @@ export function ArchetypesFrame({ cupAccessToken, season, competition, period }:
     function onMessage(event: MessageEvent) {
       if (event.origin !== window.location.origin || event.source !== frame.current?.contentWindow || event.data?.type !== "archetypes-filters") return;
       if (event.data.competition !== "nrl" && event.data.competition !== "cup") return;
-      if (event.data.season !== null && !/^(?:19|20)\d{2}$/.test(event.data.season)) return;
+      if (event.data.season !== null && !/^(?:19|20)\d{2}(?:,(?:19|20)\d{2})*$/.test(event.data.season)) return;
       if (typeof event.data.period !== "string" || !/^(?:all|(?:19|20)\d{2}s)$/i.test(event.data.period)) return;
       navigateStats({ competition: event.data.competition, season: event.data.season, period: event.data.period });
     }
@@ -20,14 +20,14 @@ export function ArchetypesFrame({ cupAccessToken, season, competition, period }:
   }, [navigateStats]);
   const query = new URLSearchParams({ competition });
   if (period && /^(?:all|(?:19|20)\d{2}s)$/i.test(period)) query.set("period", period);
-  if (season) query.set("season", season.split(",")[0]);
+  if (season) query.set("season", season);
   if (cupAccessToken) query.set("cupAccess", cupAccessToken);
   const [isReady, setIsReady] = useState(false);
 
   return (
     <section
       aria-busy={!isReady}
-      className="relative min-h-0 bg-[#111733]"
+      className="relative min-h-0 bg-[#0b1a3f]"
     >
       {!isReady ? (
         <div role="status" aria-label="Loading archetypes" className="absolute inset-0 flex items-center justify-center">
@@ -42,7 +42,7 @@ export function ArchetypesFrame({ cupAccessToken, season, competition, period }:
         className="block h-[calc(100vh-14.5rem)] min-h-[720px] w-full border-0 transition-opacity duration-150"
         style={{
           colorScheme: "dark",
-          backgroundColor: "#111733",
+          backgroundColor: "#0b1a3f",
           opacity: isReady ? 1 : 0,
         }}
       />

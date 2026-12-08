@@ -6,16 +6,16 @@
  * and the site shell variables below both read these tokens).
  */
 @theme {
-  --color-nrl-bg: #111733;
-  --color-nrl-inset: #0e1b34;
-  --color-nrl-panel: #11203d;
-  --color-nrl-panel-2: #172746;
-  --color-nrl-hover: #1d3054;
+  --color-nrl-bg: #0b1a3f;
+  --color-nrl-inset: #122148;
+  --color-nrl-panel: #0f1c42;
+  --color-nrl-panel-2: #152752;
+  --color-nrl-hover: #1d305f;
   --color-nrl-accent: #00f58a;
-  --color-nrl-accent-ink: #0e1b34;
+  --color-nrl-accent-ink: #091735;
   --color-nrl-text: #f5f7ff;
   --color-nrl-muted: #9aa4bf;
-  --color-nrl-border: #354971;
+  --color-nrl-border: #2c3f6d;
   --color-nrl-positive: #00f58a;
   --color-nrl-danger: #ff4d7d;
 
@@ -50,15 +50,22 @@
   --accent-ink: var(--color-nrl-accent-ink);
   --positive: var(--color-nrl-positive);
   --danger: var(--color-nrl-danger);
-  --page-heading-size: 32px;
+  --page-heading-size: 28px;
   --site-gutter: 24px;
   --site-max: 1440px;
+  --site-inset: max(0px, calc((100vw - var(--site-max)) / 2));
   --header-height: 68px;
+}
+
+@media (min-width: 1024px) {
+  :root {
+    --site-max: min(1440px, 80vw);
+  }
 }
 
 @media (max-width: 767px) {
   :root {
-    --page-heading-size: 26px;
+    --page-heading-size: 23px;
     --site-gutter: 16px;
   }
 }

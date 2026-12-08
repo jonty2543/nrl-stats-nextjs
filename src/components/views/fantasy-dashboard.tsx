@@ -75,7 +75,7 @@ const PlayerComments = dynamic(
   () => import("@/components/fantasy/player-comments").then((mod) => mod.PlayerComments),
   {
     loading: () => (
-      <div className="rounded-xl border border-nrl-border bg-[#111832] p-4 text-xs text-nrl-muted">
+      <div className="rounded-xl border border-nrl-border bg-[#132651] p-4 text-xs text-nrl-muted">
         Loading comments…
       </div>
     ),
@@ -357,21 +357,6 @@ const FANTASY_TOUR_STEPS: Array<{
     target: "top-buys",
     title: "Top 5 Buys",
     body: "See the top 5 trade targets with the highest overall rating.",
-  },
-  {
-    target: "my-team",
-    title: "My Team",
-    body: "Upload your team screenshots, save your squad, and see your teams availability for upcoming rounds.",
-  },
-  {
-    target: "find-value",
-    title: "Find Value",
-    body: "See the weekly hottest buys and plots including all players where you can find the most value.",
-  },
-  {
-    target: "draft-h2h",
-    title: "Draft / H2H Odds",
-    body: "Use the draft and H2H tool to upload a screenshot of your matchup and get odds and estimated scores for the matchup using our projections.",
   },
   {
     target: "player-list",
@@ -1820,59 +1805,6 @@ function SparkAiIcon({ className = "" }: { className?: string }) {
   )
 }
 
-function TrendGraphIcon({ className = "" }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" className={className}>
-      <path
-        d="M4 18h16M5 15l4-4 3 3 6-7"
-        fill="none"
-        stroke="currentColor"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth="2.2"
-      />
-      <path
-        d="M15 7h3v3"
-        fill="none"
-        stroke="currentColor"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth="2.2"
-      />
-    </svg>
-  )
-}
-
-function DollarIcon({ className = "" }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" className={className}>
-      <path
-        d="M12 3v18M16.5 7.5c-.9-1-2.4-1.6-4.2-1.6-2.3 0-4 1.1-4 2.8 0 1.9 1.9 2.5 4.2 3 2.4.5 4.3 1.1 4.3 3.2 0 1.8-1.8 3.2-4.5 3.2-2 0-3.8-.7-4.9-2"
-        fill="none"
-        stroke="currentColor"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth="2.2"
-      />
-    </svg>
-  )
-}
-
-function PersonIcon({ className = "" }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" className={className}>
-      <path
-        d="M12 12.2a4.1 4.1 0 1 0 0-8.2 4.1 4.1 0 0 0 0 8.2ZM4.5 20c.7-3.8 3.4-6.1 7.5-6.1s6.8 2.3 7.5 6.1"
-        fill="none"
-        stroke="currentColor"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth="2.2"
-      />
-    </svg>
-  )
-}
-
 function getTradeSuggestorRatingClass(rating: number): string {
   if (rating >= 8) return "border-emerald-300/45 bg-emerald-400/15 text-emerald-200"
   if (rating >= 6) return "border-amber-300/45 bg-amber-400/15 text-amber-100"
@@ -2096,16 +2028,27 @@ function TradeStars({
   blurred = false,
   maxStars = 5,
   showScore = false,
+  neutral = false,
 }: {
   value: number | null | undefined
   className?: string
   blurred?: boolean
   maxStars?: number
   showScore?: boolean
+  neutral?: boolean
 }) {
   const starCount = Math.max(1, Math.trunc(maxStars))
   const emptyStars = "☆".repeat(starCount)
   const fullStars = "★".repeat(starCount)
+
+  if (neutral) {
+    return (
+      <span className={`inline-flex items-center gap-1 ${className}`}>
+        <span className="text-white/20">{fullStars}</span>
+        {showScore ? <span className="text-white/35">–</span> : null}
+      </span>
+    )
+  }
 
   if (blurred) {
     return (
@@ -2140,7 +2083,7 @@ function TradeStars({
 
 function TradeRatingInfoPopover({ className = "" }: { className?: string }) {
   return (
-    <div className={`absolute right-0 top-full z-40 mt-2 w-[min(22rem,calc(100vw-2rem))] rounded-xl border border-nrl-border bg-[#101832] p-3 text-left shadow-2xl shadow-black/40 ${className}`}>
+    <div className={`absolute right-0 top-full z-40 mt-2 w-[min(22rem,calc(100vw-2rem))] rounded-xl border border-nrl-border bg-[#122249] p-3 text-left shadow-2xl shadow-black/40 ${className}`}>
       <div className="grid gap-1.5 text-[10px] font-semibold leading-snug text-nrl-muted sm:grid-cols-2">
         <div><span className="text-nrl-accent">Overall</span>: Combines all individual ratings to get an overall trade rating.</div>
         <div><span className="text-nrl-accent">Popularity</span>: Looks at how many people are trading the player in this week.</div>
@@ -2158,7 +2101,7 @@ function TradeRatingInfoPopover({ className = "" }: { className?: string }) {
 function getTradeScoreColorClass(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return "text-nrl-muted"
   if (value >= 8) return "text-emerald-300"
-  if (value >= 6.5) return "text-lime-300"
+  if (value >= 6.5) return "text-teal-300"
   if (value >= 5) return "text-amber-300"
   if (value >= 3.5) return "text-orange-300"
   return "text-rose-300"
@@ -2166,7 +2109,7 @@ function getTradeScoreColorClass(value: number | null | undefined): string {
 
 function getTradeScorePillClass(value: number | null | undefined, highlighted = false): string {
   const colorClass = getTradeScoreColorClass(value)
-  const borderClass = highlighted ? "border-nrl-accent/60 bg-nrl-accent/10" : "border-white/10 bg-white/[0.035]"
+  const borderClass = highlighted ? "border-nrl-accent/60 bg-blue-400/[0.08]" : "border-blue-300/15 bg-blue-400/[0.06]"
   return `${borderClass} ${colorClass}`
 }
 
@@ -2181,7 +2124,7 @@ function CasualtyWardPills({ rows }: { rows: CasualtyWardRecord[] }) {
             href={row.sourceUrl ?? undefined}
             target={row.sourceUrl ? "_blank" : undefined}
             rel={row.sourceUrl ? "noreferrer" : undefined}
-            className="rounded-md border border-amber-400/40 bg-amber-400/10 px-1 py-0.5 font-semibold text-amber-300 sm:px-2 sm:py-1"
+            className="rounded bg-amber-400/10 px-1.5 py-[3px] text-[9px] font-medium leading-none text-amber-300"
             title="Casualty ward injury"
           >
             Out: {row.injury ?? "TBC"}, return {row.returnDate ?? "TBC"}
@@ -2197,6 +2140,21 @@ const MAJOR_BYE_ROUNDS = [12, 15, 18] as const
 function getNextMajorByeRound(currentRound: number | null | undefined): number | null {
   const round = typeof currentRound === "number" && Number.isFinite(currentRound) ? currentRound : 1
   return MAJOR_BYE_ROUNDS.find((byeRound) => byeRound >= round) ?? null
+}
+
+/** The next major bye round in the loaded draw, from the earliest round still to be played. */
+function drawNextMajorByeRound(draw: Draw2026Data | null | undefined): number | null {
+  if (!draw?.rows?.length) return null
+  const now = Date.now()
+  const upcomingRounds = draw.rows.filter((row) => Date.parse(row.kickoff) > now).map((row) => row.round)
+  if (upcomingRounds.length === 0) return null
+  return getNextMajorByeRound(Math.min(...upcomingRounds))
+}
+
+function drawSeasonYear(draw: Draw2026Data | null | undefined): number | null {
+  const kickoff = draw?.rows?.[0]?.kickoff
+  const year = kickoff ? Number(kickoff.slice(0, 4)) : NaN
+  return Number.isFinite(year) ? year : null
 }
 
 function formatNextMajorByeTag(round: number | null, plays: boolean | null): string | null {
@@ -2296,14 +2254,12 @@ function PlayerContextTags({
       {byeTags.map((tag) => (
         <span
           key={tag.round}
-          className={`shrink-0 rounded-md border px-1 py-0.5 text-[8px] font-bold uppercase leading-none tracking-wide ${
-            tag.plays
-              ? "border-emerald-400/30 bg-emerald-400/10 text-emerald-300"
-              : "border-rose-400/30 bg-rose-400/10 text-rose-300"
+          className={`shrink-0 rounded px-1.5 py-[3px] text-[9px] font-medium leading-none ${
+            tag.plays ? "bg-emerald-400/10 text-emerald-300" : "bg-rose-400/10 text-rose-300"
           }`}
           title={tag.plays ? `Plays in Round ${tag.round}` : `Bye in Round ${tag.round}`}
         >
-          Rd{tag.round}
+          Rd {tag.round}
         </span>
       ))}
     </div>
@@ -2314,7 +2270,7 @@ function RelevantOutsList({ rows }: { rows: CasualtyWardRecord[] }) {
   if (rows.length === 0) return null
 
   return (
-    <div className="rounded-xl border border-nrl-border bg-[#111832] p-4">
+    <div className="rounded-xl border border-nrl-border bg-[#132651] p-4">
       <div className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-amber-300">
         <span aria-hidden="true">⚠</span>
         <span>Relevant Outs</span>
@@ -2323,7 +2279,7 @@ function RelevantOutsList({ rows }: { rows: CasualtyWardRecord[] }) {
         {rows.map((row, index) => (
           <div
             key={`${row.player}-${row.position ?? "position"}-${index}`}
-            className="rounded-lg border border-nrl-border bg-[#0f162d] px-3 py-2 text-sm text-nrl-text"
+            className="rounded-lg border border-nrl-border bg-[#112147] px-3 py-2 text-sm text-nrl-text"
           >
             {row.player}: {row.injury ?? "TBC"}, return {row.returnDate ?? "TBC"}
           </div>
@@ -2600,7 +2556,7 @@ function FantasyAnalyticsScatterPlot({
             <rect x={left} y={top} width={width - left - right} height={height - top - bottom} rx="6" />
           </clipPath>
         </defs>
-        <rect x={left} y={top} width={width - left - right} height={height - top - bottom} fill="#111832" rx="6" />
+        <rect x={left} y={top} width={width - left - right} height={height - top - bottom} fill="#132651" rx="6" />
         {xTicks.map((tick) => {
           const x = scaleChartValue(tick, xDomain.min, xDomain.max, left, width - right)
           return (
@@ -2889,7 +2845,7 @@ function GlobalStatVsFantasyScatterPlot({
             <rect x={left} y={top} width={width - left - right} height={height - top - bottom} rx="6" />
           </clipPath>
         </defs>
-        <rect x={left} y={top} width={width - left - right} height={height - top - bottom} fill="#111832" rx="6" />
+        <rect x={left} y={top} width={width - left - right} height={height - top - bottom} fill="#132651" rx="6" />
         {xTicks.map((tick) => {
           const x = scaleChartValue(tick, xDomain.min, xDomain.max, left, width - right)
           return (
@@ -3317,7 +3273,7 @@ function MetricCard({
 
   return (
     <div
-      className={`h-full rounded-lg border ${softSurface ? "border-blue-300/20 bg-white/[0.055]" : "border-nrl-border bg-[#111832]"} ${compact
+      className={`h-full rounded-lg border ${softSurface ? "border-blue-300/20 bg-blue-400/[0.07]" : "border-nrl-border bg-[#132651]"} ${compact
         ? mobileTight
           ? "min-h-[4.4rem] px-2 py-2.5 sm:min-h-[5.25rem] sm:px-1.5 sm:py-4 xl:min-h-[4.5rem] xl:px-1.5 xl:py-2.5"
           : "px-2 py-2 sm:px-2.5 sm:py-2.5 xl:px-2.5 xl:py-2.5"
@@ -3341,11 +3297,8 @@ function MetricCard({
   )
 }
 
+// Values are hidden ("–") until 2027 data is ready; the props stay so callers don't change.
 function ProjectionBreakevenMetricGrid({
-  last3Average,
-  projection,
-  breakeven,
-  value,
   blurValue = false,
 }: {
   last3Average: string
@@ -3355,16 +3308,16 @@ function ProjectionBreakevenMetricGrid({
   blurValue?: boolean
 }) {
   const metrics = [
-    { label: "L3 Average", value: last3Average, valueClassName: "text-nrl-text" },
-    { label: "Projection", value: projection, valueClassName: "text-nrl-text" },
-    { label: "Breakeven", value: breakeven, valueClassName: "text-nrl-text" },
-    { label: "Value", value: formatSignedTableNumber(value, 0), valueClassName: getFantasyValueClass(value) },
+    { label: "L3 Average", value: "–", valueClassName: "text-nrl-muted" },
+    { label: "Projection", value: "–", valueClassName: "text-nrl-muted" },
+    { label: "Breakeven", value: "–", valueClassName: "text-nrl-muted" },
+    { label: "Value", value: "–", valueClassName: "text-nrl-muted" },
   ]
 
   return (
     <div className="grid w-full grid-cols-2 gap-2 sm:gap-4">
       {metrics.map((metric) => (
-        <div key={metric.label} className="rounded-lg border border-nrl-border bg-[#111832] px-2.5 py-3 text-center sm:px-4">
+        <div key={metric.label} className="rounded-lg border border-nrl-border bg-[#132651] px-2.5 py-3 text-center sm:px-4">
           <div className="text-[8px] font-semibold uppercase leading-tight tracking-wide text-nrl-muted sm:text-[9px]">
             {metric.label}
           </div>
@@ -3673,9 +3626,6 @@ export function FantasyDashboard({
   const [selectedGlobalStatVsFantasyLabel, setSelectedGlobalStatVsFantasyLabel] = useState<StatVsFantasyOptionLabel>("Run Metres")
   const [globalStatVsFantasyPositionFilter, setGlobalStatVsFantasyPositionFilter] = useState("All Positions")
   const [fantasyTemplateMode, setFantasyTemplateMode] = useState<FantasyTemplateMode>("change")
-  const [isFantasyAnalyticsPending, setIsFantasyAnalyticsPending] = useState(false)
-  const [isFantasyDraftPending, setIsFantasyDraftPending] = useState(false)
-  const [isMyTeamPending, setIsMyTeamPending] = useState(false)
   const [isAllPlayersPending, setIsAllPlayersPending] = useState(false)
   const [tourStepIndex, setTourStepIndex] = useState<number | null>(null)
   const [tourTargetRect, setTourTargetRect] = useState<DOMRect | null>(null)
@@ -4783,14 +4733,12 @@ export function FantasyDashboard({
         const imageRow =
           resolvePlayerImage(summary.localName ?? summary.player, teamHint, playerImages) ??
           resolvePlayerImage(summary.player, teamHint, playerImages)
-        const nextMajorByeRound = summary.nextMajorByeRound ?? getNextMajorByeRound(lineupsProjections?.round ?? null)
+        const nextMajorByeRound = drawNextMajorByeRound(draw2026Data) ?? summary.nextMajorByeRound ?? getNextMajorByeRound(lineupsProjections?.round ?? null)
         const majorByeRoundTags = MAJOR_BYE_ROUNDS
           .filter((round) => nextMajorByeRound != null && round >= nextMajorByeRound)
           .map((round) => ({
             round,
-            plays: round === nextMajorByeRound
-              ? summary.playsNextMajorBye ?? teamPlaysInRound(draw2026Data, round, teamHint)
-              : teamPlaysInRound(draw2026Data, round, teamHint),
+            plays: teamPlaysInRound(draw2026Data, round, teamHint) ?? (round === nextMajorByeRound ? summary.playsNextMajorBye : null),
           }))
 
         return {
@@ -4810,7 +4758,7 @@ export function FantasyDashboard({
           relevantOuts: [],
           majorByeRoundTags,
           nextMajorByeRound,
-          playsNextMajorBye: summary.playsNextMajorBye ?? teamPlaysInRound(draw2026Data, nextMajorByeRound, teamHint),
+          playsNextMajorBye: teamPlaysInRound(draw2026Data, nextMajorByeRound, teamHint) ?? summary.playsNextMajorBye,
           originChance: Boolean(summary.originChance),
           gamesPlayed: Math.trunc(summary.gamesPlayed ?? player.gamesPlayed ?? 0),
           team: teamHint ?? imageRow?.team ?? null,
@@ -4949,9 +4897,9 @@ export function FantasyDashboard({
           : precomputedProjection !== null
           ? precomputedRow?.value ?? roundedFantasyValue(projection, effectivePricedAt)
           : roundedFantasyValue(projection, effectivePricedAt)
-      const nextMajorByeRound = precomputedRow?.nextMajorByeRound ?? getNextMajorByeRound(projectionRound)
+      const nextMajorByeRound = drawNextMajorByeRound(draw2026Data) ?? precomputedRow?.nextMajorByeRound ?? getNextMajorByeRound(projectionRound)
       const byeTeam = projectionTeam
-      const playsNextMajorBye = precomputedRow?.playsNextMajorBye ?? teamPlaysInRound(draw2026Data, nextMajorByeRound, byeTeam)
+      const playsNextMajorBye = teamPlaysInRound(draw2026Data, nextMajorByeRound, byeTeam) ?? precomputedRow?.playsNextMajorBye ?? null
       const majorByeRoundTags = MAJOR_BYE_ROUNDS
         .filter((round) => nextMajorByeRound != null && round >= nextMajorByeRound)
         .map((round) => ({
@@ -6013,7 +5961,7 @@ export function FantasyDashboard({
   const draw2026Panel = (
     <div className="flex h-full flex-col overflow-hidden rounded-xl border border-nrl-border bg-nrl-panel">
       <div className="border-b border-nrl-border bg-nrl-panel-2 px-3 py-3">
-        <div className="text-xs font-bold uppercase tracking-wide text-nrl-accent">2026 Draw</div>
+        <div className="text-xs font-bold uppercase tracking-wide text-nrl-accent">{drawSeasonYear(draw2026Data) ?? ""} Draw</div>
         <div className="mt-1 text-[10px] text-nrl-muted">
           {draw2026StripRows.length > 0
             ? `${draw2026StripRows.length} rounds${teamForDrawStrip ? ` · ${teamForDrawStrip}` : ""}`
@@ -6024,8 +5972,8 @@ export function FantasyDashboard({
         {draw2026StripRows.length === 0 ? (
           <div className="px-1 py-2 text-xs text-nrl-muted">
             {matchedLocalName
-              ? "No 2026 draw found for this player yet."
-              : "No local player-team match found for 2026 draw."}
+              ? "No draw found for this player yet."
+              : "No local player-team match found for the draw."}
           </div>
         ) : (
           <div className="min-h-0 flex-1 space-y-2 xl:overflow-y-auto xl:pr-1">
@@ -6104,7 +6052,7 @@ export function FantasyDashboard({
         {showOwnedCards && showFantasyActions && !showAllPlayersOnly && !showFantasyAnalyticsOnly && fantasyMarketWatch.buys.length > 0 ? (
           <section
             data-fantasy-tour="top-buys"
-            className={`scroll-mt-24 overflow-hidden rounded-xl border border-white/10 bg-[linear-gradient(135deg,#172543_0%,#111a32_58%,#18213a_100%)] shadow-[0_18px_40px_rgba(0,0,0,0.22)] ${
+            className={`scroll-mt-24 overflow-hidden rounded-xl border border-nrl-border bg-nrl-panel shadow-[0_18px_40px_rgba(0,0,0,0.22)] ${
               activeTourStep?.target === "top-buys" ? FANTASY_TOUR_HIGHLIGHT_CLASS : ""
             }`}
           >
@@ -6153,110 +6101,11 @@ export function FantasyDashboard({
             </div>
           </section>
         ) : null}
-        {showOwnedCards && showFantasyActions && !showAllPlayersOnly && !showFantasyAnalyticsOnly ? (
-          <div className="grid grid-cols-3 gap-1.5 lg:grid-cols-4 lg:gap-2">
-            <Link
-              data-fantasy-tour="my-team"
-              href="/fantasy/my-team"
-              onClick={() => setIsMyTeamPending(true)}
-              className={`relative flex min-h-[46px] w-full scroll-mt-24 cursor-pointer items-center gap-2 overflow-hidden rounded-xl border border-[rgba(123,92,255,0.35)] bg-[#111832] px-2 py-1.5 text-left text-nrl-text shadow-[0_8px_16px_rgba(8,10,18,0.16)] transition-colors hover:border-nrl-accent/70 hover:bg-[#17213d] sm:min-h-[52px] sm:gap-3 sm:px-3 sm:py-2 ${
-                activeTourStep?.target === "my-team" ? FANTASY_TOUR_HIGHLIGHT_CLASS : ""
-              }`}
-            >
-              <span className="pointer-events-none absolute inset-0 bg-[linear-gradient(135deg,rgba(123,92,255,0.08),rgba(0,245,138,0.035)_58%,rgba(17,24,50,0)_100%)]" />
-              <span className="pointer-events-none absolute inset-0 hidden overflow-hidden rounded-xl lg:block">
-                <span className="absolute -left-3 top-2 h-14 w-36 rounded-full opacity-16 [background-image:radial-gradient(circle,#00f58a_1.25px,transparent_1.6px)] [background-size:9px_9px]" />
-                <span className="absolute -bottom-2 right-8 h-14 w-40 rounded-full opacity-12 [background-image:radial-gradient(circle,#00f58a_1.25px,transparent_1.6px)] [background-size:9px_9px]" />
-              </span>
-              <span className="relative z-10 grid h-7 w-7 shrink-0 place-items-center rounded-md border border-nrl-accent/20 bg-nrl-accent/10 text-nrl-accent sm:h-9 sm:w-9">
-                <PersonIcon className="h-4 w-4" />
-              </span>
-              <span className="relative z-10 min-w-0">
-                <span className="block truncate text-[11px] font-black leading-tight sm:text-sm">My Team</span>
-                <span className="mt-0.5 hidden truncate text-[9px] font-semibold uppercase tracking-wide text-nrl-muted sm:block">
-                  Team tools
-                </span>
-              </span>
-              {isMyTeamPending ? (
-                <span className="absolute inset-x-5 bottom-3 h-0.5 overflow-hidden rounded-full bg-nrl-accent/15">
-                  <span className="block h-full w-full animate-pulse rounded-full bg-nrl-accent" />
-                </span>
-              ) : null}
-            </Link>
-            <div className="contents">
-              <div className="contents">
-                <Link
-                  data-fantasy-tour="find-value"
-                  href="/fantasy/analysis"
-                  onClick={() => setIsFantasyAnalyticsPending(true)}
-                  className={`relative flex h-full min-h-[46px] w-full scroll-mt-24 cursor-pointer items-center justify-start gap-2 rounded-xl border px-2 py-1.5 text-left text-white shadow-[0_8px_16px_rgba(8,10,18,0.16)] transition-colors hover:border-nrl-accent/70 hover:bg-[#17213d] sm:min-h-[52px] sm:gap-3 sm:px-3 sm:py-2 ${
-                    showFantasyAnalytics
-                      ? "border-nrl-accent bg-[#111832]"
-                      : "border-[rgba(123,92,255,0.35)] bg-[#111832]"
-                  } ${activeTourStep?.target === "find-value" ? FANTASY_TOUR_HIGHLIGHT_CLASS : ""}`}
-                >
-                  <span className="grid h-7 w-7 shrink-0 place-items-center rounded-md border border-nrl-accent/20 bg-nrl-accent/10 sm:h-8 sm:w-8">
-                    <TrendGraphIcon className="h-4 w-4 text-nrl-accent" />
-                  </span>
-                  <span className="text-[11px] font-bold leading-tight sm:text-sm">
-                    Find Value
-                  </span>
-                  {isFantasyAnalyticsPending ? (
-                    <span className="absolute inset-x-5 bottom-2 h-0.5 overflow-hidden rounded-full bg-nrl-accent/15">
-                      <span className="block h-full w-full animate-pulse rounded-full bg-nrl-accent" />
-                    </span>
-                  ) : null}
-                </Link>
-                <div
-                  data-fantasy-tour="draft-h2h"
-                  className={`group h-full scroll-mt-24 self-stretch rounded-xl border border-[rgba(123,92,255,0.35)] bg-[#111832] p-0 shadow-[0_8px_16px_rgba(8,10,18,0.16)] transition-colors hover:border-nrl-accent/70 hover:bg-[#17213d] ${
-                    activeTourStep?.target === "draft-h2h" ? FANTASY_TOUR_HIGHLIGHT_CLASS : ""
-                  }`}
-                >
-                  {hasFantasyPlotAccess ? (
-                    <Link
-                      href="/fantasy/draft"
-                      onClick={() => setIsFantasyDraftPending(true)}
-                      className="relative inline-flex h-full min-h-[46px] w-full items-center justify-start gap-2 rounded-xl px-2 py-1.5 text-left leading-tight text-white transition-colors hover:text-white sm:min-h-[52px] sm:gap-3 sm:px-3 sm:py-2"
-                    >
-                      <span className="grid h-7 w-7 shrink-0 place-items-center rounded-md border border-nrl-accent/20 bg-nrl-accent/10 sm:h-8 sm:w-8">
-                        <DollarIcon className="h-3.5 w-3.5 text-nrl-accent" />
-                      </span>
-                      <span className="text-[11px] font-bold sm:text-sm">
-                        Draft / H2H Odds
-                      </span>
-                      {isFantasyDraftPending ? (
-                        <span className="absolute inset-x-2 bottom-1 h-0.5 overflow-hidden rounded-full bg-nrl-accent/15">
-                          <span className="block h-full w-full animate-pulse rounded-full bg-nrl-accent" />
-                        </span>
-                      ) : null}
-                    </Link>
-                  ) : (
-                    <Link
-                      href="/fantasy/draft"
-                      onClick={() => setIsFantasyDraftPending(true)}
-                      className="relative flex h-full min-h-[46px] w-full items-center justify-start gap-2 rounded-xl px-2 py-1.5 text-left transition-colors sm:min-h-[52px] sm:gap-3 sm:px-3 sm:py-2"
-                    >
-                      <span className="grid h-7 w-7 shrink-0 place-items-center rounded-md border border-nrl-accent/20 bg-nrl-accent/10 sm:h-8 sm:w-8">
-                        <DollarIcon className="h-3.5 w-3.5 text-nrl-accent" />
-                      </span>
-                      <div className="text-[11px] font-bold leading-tight text-white sm:text-sm">
-                        Draft / H2H Odds
-                      </div>
-                      {isFantasyDraftPending ? (
-                        <span className="absolute inset-x-2 bottom-1 h-0.5 overflow-hidden rounded-full bg-nrl-accent/15">
-                          <span className="block h-full w-full animate-pulse rounded-full bg-nrl-accent" />
-                        </span>
-                      ) : null}
-                    </Link>
-                  )}
-                </div>
-              </div>
-              {fantasyProjectionArticle ? (
+        {showOwnedCards && showFantasyActions && !showAllPlayersOnly && !showFantasyAnalyticsOnly && fantasyProjectionArticle ? (
                 <Link
                   href={`/dashboard/articles/${fantasyProjectionArticle.slug}`}
                   aria-label={`Read ${fantasyProjectionArticle.title}`}
-                  className="group relative flex h-full min-h-[52px] w-full cursor-pointer overflow-hidden rounded-xl border border-[rgba(123,92,255,0.35)] bg-[#111832] text-white shadow-[0_8px_16px_rgba(8,10,18,0.16)] transition-colors hover:border-nrl-accent/70"
+                  className="group relative flex h-full min-h-[52px] w-full cursor-pointer overflow-hidden rounded-xl border border-[rgba(123,92,255,0.35)] bg-[#132651] text-white shadow-[0_8px_16px_rgba(8,10,18,0.16)] transition-colors hover:border-nrl-accent/70"
                 >
                   <div className={`absolute inset-0 grid ${fantasyProjectionArticle.imageUrls.length > 1 ? "grid-cols-2" : "grid-cols-1"}`}>
                     {fantasyProjectionArticle.imageUrls.slice(0, 2).map((url, index) => (
@@ -6287,9 +6136,6 @@ export function FantasyDashboard({
                     </span>
                   </div>
                 </Link>
-              ) : null}
-            </div>
-          </div>
         ) : null}
         {showOwnedCards && showFantasyActions && !showAllPlayersOnly && !showFantasyAnalyticsOnly ? (
           <div className="rounded-xl border border-nrl-border bg-nrl-panel px-3 py-3">
@@ -7352,7 +7198,7 @@ export function FantasyDashboard({
                       </div>
                     </div>
                     {renderAllPlayersTradeRatings ? (
-                      <div className="mt-3 overflow-x-auto rounded-full border border-white/10 bg-white/[0.035] px-3 py-2 [scrollbar-width:none] lg:overflow-visible [&::-webkit-scrollbar]:hidden">
+                      <div className="mt-3 overflow-x-auto rounded-full border border-blue-300/15 bg-blue-400/[0.06] px-3 py-2 [scrollbar-width:none] lg:overflow-visible [&::-webkit-scrollbar]:hidden">
                         <div className="flex min-w-max items-center gap-2.5 lg:grid lg:min-w-0 lg:grid-cols-8 lg:gap-3">
                           {tradeRatingCardStats.map((stat) => {
                             const highlighted = Boolean("highlighted" in stat && stat.highlighted)
@@ -7379,7 +7225,7 @@ export function FantasyDashboard({
                     ) : null}
 	                    {showCardStatsStrip && hasLoadedFullAllPlayersRows ? (
 	                      <div className={`relative ${renderAllPlayersTradeRatings ? "mt-5" : "mt-3"} overflow-hidden md:min-w-0`}>
-                        <div className="pointer-events-none absolute bottom-0 right-0 top-0 z-[1] w-8 bg-[linear-gradient(90deg,rgba(17,24,50,0),#111832)] md:hidden" />
+                        <div className="pointer-events-none absolute bottom-0 right-0 top-0 z-[1] w-8 bg-[linear-gradient(90deg,rgba(19,38,81,0),#132651)] md:hidden" />
                         <span className="pointer-events-none absolute right-1.5 top-1/2 z-[2] -translate-y-1/2 text-sm font-black text-nrl-accent/70 drop-shadow-[0_0_8px_rgba(0,245,138,0.22)] md:hidden" aria-hidden="true">
                           →
                         </span>
@@ -7555,10 +7401,9 @@ export function FantasyDashboard({
         <section ref={playerDetailsRef} id="fantasy-player-details" className="scroll-mt-24">
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_252px] xl:items-stretch">
             <div className="flex min-w-0 flex-col gap-4">
-              <div className="relative overflow-hidden rounded-xl border border-nrl-border bg-[#111832] p-3">
-                <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_18%_28%,rgba(71,255,182,0.16),transparent_30%),radial-gradient(circle_at_82%_76%,rgba(129,92,255,0.18),transparent_34%),linear-gradient(135deg,rgba(13,21,44,0.18),rgba(13,21,44,0))]" />
-                <div className="pointer-events-none absolute left-[10%] top-[18%] h-28 w-28 rounded-full bg-emerald-300/8 blur-3xl" />
-                <div className="pointer-events-none absolute bottom-[8%] right-[14%] h-32 w-32 rounded-full bg-violet-400/10 blur-3xl" />
+              <div className="relative overflow-hidden rounded-xl border border-nrl-border bg-[#101e3f] p-3">
+                <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_18%_28%,rgba(96,165,250,0.10),transparent_32%),radial-gradient(circle_at_82%_76%,rgba(129,92,255,0.12),transparent_34%)]" />
+                                <div className="pointer-events-none absolute bottom-[8%] right-[14%] h-32 w-32 rounded-full bg-violet-400/10 blur-3xl" />
                 <div className="relative z-[1] grid grid-cols-1 gap-3 xl:grid-cols-[220px_minmax(0,1fr)] xl:items-center">
                   <div className="min-w-0 space-y-3 xl:order-2">
                     <div className="min-w-0 space-y-3">
@@ -7566,14 +7411,14 @@ export function FantasyDashboard({
                         <h2 className="text-[0.7rem] font-bold leading-tight text-nrl-text sm:text-2xl">
                           {selectedFantasyPlayer.name}
                         </h2>
-                        <span className="rounded-md bg-nrl-accent/15 px-1 py-0.5 text-[8px] font-semibold text-nrl-accent sm:px-2 sm:text-xs">
+                        <span className="rounded-md bg-nrl-accent/15 px-1 py-0.5 text-[8px] font-semibold text-nrl-accent sm:px-1.5 sm:text-[10px]">
                           {formatPrice(selectedDisplayFantasyPlayer?.cost ?? null)}
                         </span>
-                        <span className="rounded-md border border-nrl-border bg-[#0f162d] px-1 py-0.5 text-[8px] text-nrl-muted sm:px-2 sm:text-xs">
+                        <span className="rounded-md border border-nrl-border bg-[#112147] px-1 py-0.5 text-[8px] text-nrl-muted sm:px-1.5 sm:text-[10px]">
                           {selectedDisplayFantasyPlayer?.positionLabel ?? selectedFantasyPlayer.positionLabel}
                         </span>
                       </div>
-                      <div className="flex flex-wrap gap-1.5 text-[8px] sm:gap-3 sm:text-xs">
+                      <div className="flex flex-wrap gap-1.5 text-[8px] sm:gap-2 sm:text-[10px]">
                         {selectedLineupRole?.position && lineupsProjections?.source === "lineups" ? (
                           <span className="rounded-md border border-emerald-400/35 bg-emerald-400/10 px-1 py-0.5 font-semibold text-emerald-300 sm:px-2 sm:py-1">
                             Lineup: {selectedLineupRole.position}
@@ -7674,7 +7519,7 @@ export function FantasyDashboard({
               <RelevantOutsList rows={selectedRelevantOuts} />
 
               <div
-                className={`${analysisLocked ? "order-6" : "order-4"} relative rounded-xl border p-4 ${analysisLocked ? "border-white/8 bg-white/[0.03]" : "border-nrl-border bg-[#111832]"
+                className={`${analysisLocked ? "order-6" : "order-4"} relative rounded-xl border p-4 ${analysisLocked ? "border-blue-300/15 bg-blue-400/[0.04]" : "border-nrl-border bg-[#132651]"
                   }`}
               >
                 <div className={analysisLocked ? "select-none" : undefined}>
@@ -7713,16 +7558,17 @@ export function FantasyDashboard({
                       </div>
                       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                           {selectedTradeRatingStats.map((stat) => {
-                            const highlighted = Boolean("highlighted" in stat && stat.highlighted)
+                            // Ratings are neutral until 2027 data is ready.
                             return (
                               <div
                                 key={stat.key}
-                                className={`inline-flex min-h-10 w-full min-w-0 flex-col items-center justify-center rounded-full border px-1.5 sm:px-2.5 ${getTradeScorePillClass(stat.tradeScore, highlighted)}`}
+                                className={`inline-flex min-h-10 w-full min-w-0 flex-col items-center justify-center rounded-full border px-1.5 sm:px-2.5 ${getTradeScorePillClass(null, false)}`}
                               >
                                 <span className="text-[7px] font-black uppercase tracking-[0.02em] text-white/45 sm:text-[8px]">
                                   {stat.label}
                                 </span>
                                 <TradeStars
+                                  neutral
                                   value={stat.tradeScore}
                                   blurred={!hasFantasyPlotAccess && stat.key !== "overall"}
                                   maxStars={stat.maxStars}
@@ -7813,7 +7659,7 @@ export function FantasyDashboard({
                 </div>
 
                 {analysisLocked && lockedPreviewPlot ? (
-                  <div className="mt-3 rounded-lg border border-nrl-border bg-[#0f162d] p-3">
+                  <div className="mt-3 rounded-lg border border-nrl-border bg-[#112147] p-3">
                     <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <div className="text-[10px] font-semibold uppercase tracking-wide text-nrl-accent">
@@ -7979,14 +7825,14 @@ export function FantasyDashboard({
                   selectedProjectionDistribution ? (
                     <ProjectionRangePlot data={selectedProjectionDistribution} />
                   ) : (
-                    <div className="mt-3 rounded-lg border border-nrl-border bg-[#0f162d] p-3 text-xs text-nrl-muted">
+                    <div className="mt-3 rounded-lg border border-nrl-border bg-[#112147] p-3 text-xs text-nrl-muted">
                       Projection range is unavailable for this player.
                     </div>
                   )
                 ) : null}
 
                 {showRollingAveragePlot && trendFilteredRows.length > 0 ? (
-                  <div className="mt-3 rounded-lg border border-nrl-border bg-[#0f162d] p-3">
+                  <div className="mt-3 rounded-lg border border-nrl-border bg-[#112147] p-3">
                     <div className="mb-2 flex flex-wrap items-start justify-between gap-3">
                       <div className="text-[10px] font-semibold uppercase tracking-wide text-nrl-accent">
                         Rolling Average Plot
@@ -8039,7 +7885,7 @@ export function FantasyDashboard({
                 ) : null}
 
                 {showOpponentHeatmap ? (
-                  <div className="mt-3 rounded-lg border border-nrl-border bg-[#0f162d] p-3">
+                  <div className="mt-3 rounded-lg border border-nrl-border bg-[#112147] p-3">
                     <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                       <div className="text-[10px] font-semibold uppercase tracking-wide text-nrl-accent">
                         Average Fantasy vs Opponent
@@ -8118,7 +7964,7 @@ export function FantasyDashboard({
                 ) : null}
 
                 {showFantasyBoxPlot ? (
-                  <div className="mt-3 rounded-lg border border-nrl-border bg-[#0f162d] p-3">
+                  <div className="mt-3 rounded-lg border border-nrl-border bg-[#112147] p-3">
                     <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                       <div className="text-[10px] font-semibold uppercase tracking-wide text-nrl-accent">
                         Fantasy Score Box Plot
@@ -8251,7 +8097,7 @@ export function FantasyDashboard({
                 ) : null}
 
                 {showStatVsFantasyPlot ? (
-                  <div className="mt-3 rounded-lg border border-nrl-border bg-[#0f162d] p-3">
+                  <div className="mt-3 rounded-lg border border-nrl-border bg-[#112147] p-3">
                     <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                       <div className="text-[10px] font-semibold uppercase tracking-wide text-nrl-accent">
                         Stat vs Fantasy
@@ -8276,7 +8122,7 @@ export function FantasyDashboard({
                 ) : null}
 
                 {showWithWithoutPlot && hasLoginAccess && teammate !== "None" ? (
-                  <div className="mt-3 rounded-lg border border-nrl-border bg-[#0f162d] p-3">
+                  <div className="mt-3 rounded-lg border border-nrl-border bg-[#112147] p-3">
                     <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                       <div className="text-[10px] font-semibold uppercase tracking-wide text-nrl-accent">
                         With vs Without {teammate}
@@ -8305,7 +8151,7 @@ export function FantasyDashboard({
 
               </div>
 
-              <div className="order-5 overflow-hidden rounded-xl border border-nrl-border bg-[#111832]">
+              <div className="order-5 overflow-hidden rounded-xl border border-nrl-border bg-[#132651]">
                 <div className="flex items-center justify-between gap-3 border-b border-nrl-border bg-nrl-panel-2 px-3 py-2">
                   <div className="min-w-0">
                     <div className="text-[10px] font-semibold uppercase tracking-wide text-nrl-accent">
@@ -8335,7 +8181,7 @@ export function FantasyDashboard({
                   </button>
                 </div>
                 {gameLogFiltersOpen ? (
-                  <div className="border-b border-nrl-border bg-[#101832] px-3 py-3">
+                  <div className="border-b border-nrl-border bg-[#122249] px-3 py-3">
                     <div className="grid grid-cols-2 gap-3 xl:grid-cols-3 2xl:grid-cols-6">
                       <YearRangeSlider
                         label="Season"
@@ -8490,7 +8336,7 @@ export function FantasyDashboard({
                         </tr>
                       ) : (
                         <>
-                          <tr className="border-b border-nrl-accent/25 bg-[#0f162d]/70">
+                          <tr className="border-b border-nrl-accent/25 bg-[#112147]/70">
                             {GAME_LOG_COLUMNS.map((column, index) => {
                               const avg = gameLogAverages[column.key] ?? null
                               const display =
@@ -8638,7 +8484,7 @@ export function FantasyDashboard({
                   ) : null}
                 </div>
                 {shouldCollapseGameLog && isGameLogExpanded ? (
-                  <div className="flex justify-center border-t border-nrl-border bg-[#0f162d]/70 py-2">
+                  <div className="flex justify-center border-t border-nrl-border bg-[#112147]/70 py-2">
                     <button
                       type="button"
                       onClick={() => setIsGameLogExpanded(false)}

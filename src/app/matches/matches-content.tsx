@@ -1,4 +1,6 @@
 import { notFound } from "next/navigation"
+import { loadDraw2026Data } from "@/lib/draw/load-draw-2026"
+import { selectHomeFixtures } from "@/lib/site/home-fixtures"
 import { auth } from "@clerk/nextjs/server"
 import { LineupsDashboard } from "@/components/views/lineups-dashboard"
 import { getServerPremiumAccess, getServerProPlotAccess } from "@/lib/access/pro-access-server"
@@ -50,7 +52,7 @@ function isPastMatch(match: LineupMatch, now = new Date()): boolean {
 }
 
 function isDrawFallbackMatch(match: LineupMatch): boolean {
-  return match.matchId.startsWith("draw-2026-")
+  return match.matchId.startsWith("draw-")
 }
 
 interface LineupsPageProps {
@@ -297,7 +299,17 @@ function parseCompetition(value: string | undefined): LineupCompetition {
   if (value === "rlwc") return "rlwc"
   if (value === "nswCup" || value === "nsw-cup") return "nswCup"
   if (value === "qldCup" || value === "qld-cup") return "qldCup"
-  return "rlwc"
+  return "nrl"
+}
+
+/** This season, or next season once this season's draw has no games left. */
+async function defaultNrlYear(currentYear: number): Promise<number> {
+  const now = new Date()
+  for (const season of [currentYear, currentYear + 1]) {
+    const draw = await withFallback(loadDraw2026Data(season), null, `NRL draw ${season}`)
+    if (draw && selectHomeFixtures(draw.rows, now)) return season
+  }
+  return currentYear
 }
 
 function parseYear(value: string | undefined): number | null {
@@ -329,7 +341,7 @@ export async function MatchesContent({ searchParams, matchId }: LineupsPageProps
   const fetchedYearOptions = await withFallback(fetchLineupYearOptions(selectedCompetition), [], "Lineups year options")
   const requestedYear = parseYear(params.year)
   const selectedYear = matchId && requestedYear != null ? requestedYear : requestedYear == null
-    ? (selectedCompetition === "nrl" ? currentYear : fetchedYearOptions[0]?.year) ?? currentYear
+    ? (selectedCompetition === "nrl" ? await defaultNrlYear(currentYear) : fetchedYearOptions[0]?.year) ?? currentYear
     : fetchedYearOptions.some((option) => option.year === requestedYear)
       ? requestedYear
       : closestAvailableYear(requestedYear, fetchedYearOptions) ?? requestedYear

@@ -1,6 +1,6 @@
 import { PLAYER_STATS, TEAM_STATS } from "@/lib/data/constants";
 
-export const STATS_VIEWS = ["players", "teams", "compare", "plots", "rankings", "archetypes", "hub"] as const;
+export const STATS_VIEWS = ["plots", "archetypes", "players", "teams", "compare", "rankings", "hub"] as const;
 export type StatsView = (typeof STATS_VIEWS)[number];
 
 export const COMPETITIONS = ["nrl", "cup", "origin", "international"] as const;
@@ -45,7 +45,7 @@ export function isTableView(view: StatsView): boolean {
 }
 
 export function parseStatsUrlState(params: SearchParamsRecord, seasons: readonly string[]): StatsUrlState {
-  const view = oneOf(first(params.view), STATS_VIEWS) ?? "players";
+  const view = oneOf(first(params.view), STATS_VIEWS) ?? "plots";
   const season = first(params.season);
   const requestedSort = first(params.sort);
   const sortKeys = view === "rankings" ? new Set([...PLAYER_SORT_KEYS, ...TEAM_SORT_KEYS]) : view === "players" ? PLAYER_SORT_KEYS : TEAM_SORT_KEYS;
@@ -61,10 +61,10 @@ export function parseStatsUrlState(params: SearchParamsRecord, seasons: readonly
 
 export function statsHref(state: Partial<StatsUrlState>): string {
   const params = new URLSearchParams();
-  if (state.view && state.view !== "players") params.set("view", state.view);
+  if (state.view && state.view !== "plots") params.set("view", state.view);
   if (state.season) params.set("season", state.season);
   if (state.competition && state.competition !== "nrl") params.set("competition", state.competition);
-  if (state.sort && isTableView(state.view ?? "players")) {
+  if (state.sort && isTableView(state.view ?? "plots")) {
     params.set("sort", state.sort);
     if (state.dir === "asc") params.set("dir", "asc");
   }

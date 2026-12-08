@@ -1,6 +1,9 @@
 "use client";
 
 import { SearchableSelect } from "@/components/ui/searchable-select";
+import { Select } from "@/components/ui/select";
+import { StatsFilterBar } from "./stats-filter-bar";
+import type { ReactNode } from "react";
 
 interface TeamSelectorsProps {
   teamList: string[];
@@ -17,6 +20,10 @@ interface TeamSelectorsProps {
   onStat1Change: (s: string) => void;
   stat2: string;
   onStat2Change: (s: string) => void;
+  filters?: ReactNode;
+  filtersOpen?: boolean;
+  onFiltersOpenChange?: (open: boolean) => void;
+  summary?: (string | false)[];
 }
 
 export function TeamSelectors({
@@ -34,70 +41,19 @@ export function TeamSelectors({
   onStat1Change,
   stat2,
   onStat2Change,
+  filters,
+  filtersOpen,
+  onFiltersOpenChange,
+  summary = [],
 }: TeamSelectorsProps) {
-  const renderPerspectiveToggle = (
-    label: string,
-    value: "For" | "Against",
-    onChange: (next: "For" | "Against") => void
-  ) => (
-    <div className="flex flex-col gap-1">
-      <div className="text-[10px] font-semibold uppercase tracking-wide text-nrl-muted">{label}</div>
-      <div className="inline-flex rounded-md border border-nrl-border bg-nrl-panel-2 p-1">
-        {(["For", "Against"] as const).map((option) => {
-          const active = option === value;
-          return (
-            <button
-              key={`${label}-${option}`}
-              type="button"
-              onClick={() => onChange(option)}
-              className={`rounded px-3 py-1 text-xs font-semibold transition-colors ${
-                active
-                  ? "bg-nrl-accent/15 text-nrl-accent"
-                  : "text-nrl-muted hover:text-nrl-text"
-              }`}
-            >
-              {option}
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-
-  return (
-    <div className="space-y-2">
-      <div className="grid gap-1.5 md:grid-cols-2">
-        <SearchableSelect
-          label="Team 1"
-          value={team1}
-          options={teamList}
-          onChange={onTeam1Change}
-        />
-        {renderPerspectiveToggle("Team 1 View", team1Perspective, onTeam1PerspectiveChange)}
-      </div>
-      <div className="grid gap-1.5 md:grid-cols-2">
-        <SearchableSelect
-          label="Team 2 (Optional)"
-          value={team2}
-          options={["None", ...teamList]}
-          onChange={onTeam2Change}
-        />
-        {renderPerspectiveToggle("Team 2 View", team2Perspective, onTeam2PerspectiveChange)}
-      </div>
-      <div className="grid gap-1.5 md:grid-cols-2">
-        <SearchableSelect
-          label="Stat 1"
-          value={stat1}
-          options={statList}
-          onChange={onStat1Change}
-        />
-        <SearchableSelect
-          label="Stat 2 (Optional)"
-          value={stat2}
-          options={["None", ...statList]}
-          onChange={onStat2Change}
-        />
-      </div>
-    </div>
-  );
+  return <StatsFilterBar primary={<>
+    <SearchableSelect label="Team 1" value={team1} options={teamList} onChange={onTeam1Change} />
+    <SearchableSelect label="Team 2" value={team2} options={["None", ...teamList]} onChange={onTeam2Change} />
+    <SearchableSelect label="Stat" value={stat1} options={statList} onChange={onStat1Change} />
+  </>} open={filtersOpen} onOpenChange={onFiltersOpenChange} summary={[...summary, team1Perspective === "Against" && "Team 1 against", team2Perspective === "Against" && "Team 2 against", stat2 !== "None" && `vs ${stat2}`]}>
+    <SearchableSelect label="Compare with" value={stat2} options={["None", ...statList]} onChange={onStat2Change} />
+    <Select label="Team 1 view" value={team1Perspective} options={["For", "Against"]} onChange={(value) => onTeam1PerspectiveChange(value as "For" | "Against")} />
+    <Select label="Team 2 view" value={team2Perspective} options={["For", "Against"]} onChange={(value) => onTeam2PerspectiveChange(value as "For" | "Against")} />
+    {filters ? <div className="stats-filter-wide">{filters}</div> : null}
+  </StatsFilterBar>;
 }

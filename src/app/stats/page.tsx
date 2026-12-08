@@ -56,17 +56,17 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
     <>
       <SectionTabs
         label="Stats views"
-        tabs={STATS_VIEWS.map((view) => ({
+        tabs={STATS_VIEWS.filter((view) => view !== "hub").map((view) => ({
           label: STATS_VIEW_LABELS[view],
           href: statsHref({ ...state, view, sort: view === state.view ? state.sort : null }),
           active: view === state.view,
         }))}
       />
-      <PageHeader title={TITLES[state.view]} description={DESCRIPTIONS[state.view]} />
+      {state.view !== "plots" ? <PageHeader title={TITLES[state.view]} /> : null}
       {state.view === "players" ? <PlayersView key={viewKey} state={state} /> : null}
       {state.view === "teams" ? <TeamsView key={viewKey} state={state} /> : null}
       {state.view === "compare" ? <>
-        <SectionTabs label="Compare" tabs={[
+        <SectionTabs label="Compare" className="stats-entity-switch" tabs={[
           { label: "Players", href: statsHref({ ...state, view: "compare" }), active: !compareTeams },
           { label: "Teams", href: `${statsHref({ ...state, view: "compare" })}&entity=teams`, active: compareTeams },
         ]} />

@@ -1,6 +1,6 @@
 "use client";
 
-import { SignInButton, SignedIn, SignedOut, UserButton } from "@clerk/nextjs";
+import { UserButton, useUser } from "@clerk/nextjs";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -29,6 +29,7 @@ function SignInIcon() {
 
 export function SiteHeader() {
   const pathname = usePathname() ?? "/";
+  const { isLoaded, isSignedIn } = useUser();
   // Clerk can know the session in the browser before the server does; keep the
   // account slot identical until hydration finishes.
   const hydrated = useSyncExternalStore(subscribeToHydration, clientSnapshot, serverSnapshot);
@@ -40,7 +41,7 @@ export function SiteHeader() {
       </a>
       <header className="site-header">
         <Link className="site-brand" href="/" aria-label="Short Side NRL home">
-          <Image src="/logo-mark.svg" alt="" width={36} height={36} priority />
+          <Image src="/logo-mark.svg" alt="" width={38} height={38} priority />
           <span className="site-brand-copy">
             <span>Short Side</span>
             <strong>NRL</strong>
@@ -59,21 +60,12 @@ export function SiteHeader() {
             ))}
           </nav>
           <div className="site-account">
-            {hydrated ? (
-              <>
-                <SignedIn>
-                  <UserButton appearance={{ elements: { avatarBox: "site-account-avatar" } }} />
-                </SignedIn>
-                <SignedOut>
-                  <SignInButton mode="modal">
-                    <button type="button" className="site-account-button" aria-label="Sign in">
-                      <SignInIcon />
-                    </button>
-                  </SignInButton>
-                </SignedOut>
-              </>
+            {hydrated && isLoaded && isSignedIn ? (
+              <UserButton appearance={{ elements: { avatarBox: "site-account-avatar" } }} />
             ) : (
-              <span className="site-account-button" aria-hidden="true" />
+              <Link href="/sign-in" className="site-account-button" aria-label="Sign in to your profile" title="Sign in">
+                <SignInIcon />
+              </Link>
             )}
           </div>
         </div>

@@ -16,6 +16,7 @@ const isPublicRoute = createRouteMatcher([
   "/api/lineups/match-detail(.*)",
   "/api/lineups/supplemental(.*)",
   "/api/player-stats(.*)",
+  "/api/stats-table",
   "/api/team-stats(.*)",
   "/api/team-logos",
   "/api/stripe/checkout(.*)",

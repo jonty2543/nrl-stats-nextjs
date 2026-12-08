@@ -619,7 +619,7 @@ function drawRowsForRound(rows: Draw2026Row[], round: string): Draw2026Row[] {
 }
 
 function drawMatchId(row: Draw2026Row): string {
-  return `draw-2026-${row.round}-${canonicalTeamKey(row.home)}-${canonicalTeamKey(row.away)}`
+  return `draw-${row.kickoff.slice(0, 4)}-${row.round}-${canonicalTeamKey(row.home)}-${canonicalTeamKey(row.away)}`
 }
 
 function matchFromDrawRow(row: Draw2026Row): LineupMatch {
@@ -1165,7 +1165,7 @@ export async function fetchLineupRoundOptions(year = getCurrentYearInBrisbane(),
     const supabase = createServerSupabaseClient("nrl")
     const tables = LINEUP_COMPETITION_TABLES[competition]
     const internationalId = internationalCompetitionId(competition)
-    const draw2026DataPromise = competition === "nrl" && year === 2026 ? loadDraw2026Data().catch(() => ({ rows: [], teamLogos: {} })) : Promise.resolve({ rows: [], teamLogos: {} })
+    const draw2026DataPromise = competition === "nrl" ? loadDraw2026Data(year).catch(() => ({ rows: [], teamLogos: {} })) : Promise.resolve({ rows: [], teamLogos: {} })
     let matchesQuery = supabase
       .from(tables.matches)
       .select("round,round_number,match_date")
@@ -1303,7 +1303,17 @@ export async function fetchLineupYearOptions(competition: LineupCompetition = "n
         addYearOption(options, text(row.match_date))
       }
     }
-    if (competition === "nrl") addYearOption(options, `${getCurrentYearInBrisbane()}-01-01`)
+    if (competition === "nrl") {
+      addYearOption(options, `${getCurrentYearInBrisbane()}-01-01`)
+      const { data: fixtureSeasons, error: fixtureError } = await supabase
+        .from("fixtures")
+        .select("season")
+        .order("season", { ascending: false })
+        .limit(1)
+      if (fixtureError) console.warn("Unable to fetch nrl.fixtures year options.", fixtureError)
+      const latestFixtureSeason = numberOrNull((fixtureSeasons?.[0] as RawRow | undefined)?.season)
+      if (latestFixtureSeason != null) addYearOption(options, `${latestFixtureSeason}-01-01`)
+    }
     return [...options.values()].sort((a, b) => b.year - a.year)
   } catch (error) {
     console.warn("Unable to fetch lineup year options.", error)
@@ -2325,7 +2335,7 @@ export async function fetchLineupsForRound({
       international
         ? Promise.resolve([])
         : withTimeout(fetchRecentMatchResults(year, competition), [], fetchTimeoutMs, `Supabase fetch recent match results for ${year}`),
-      competition === "nrl" && year === 2026 ? loadDraw2026Data().catch(() => ({ rows: [], teamLogos: {} })) : Promise.resolve({ rows: [], teamLogos: {} }),
+      competition === "nrl" ? loadDraw2026Data(year).catch(() => ({ rows: [], teamLogos: {} })) : Promise.resolve({ rows: [], teamLogos: {} }),
     ])
 
     if (error) console.warn(`Unable to fetch nrl.${table} round ${round}; using lineup/draw fallback where available.`, error)

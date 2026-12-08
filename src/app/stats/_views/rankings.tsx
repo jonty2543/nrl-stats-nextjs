@@ -42,11 +42,11 @@ export async function RankingsView({ state }: { state: StatsUrlState }) {
   )
   const yearPool = unlockedYears.length > 0 ? unlockedYears : competitionYears.slice(0, 1)
   const sortedYears = [...yearPool].sort((a, b) => Number(b) - Number(a))
-  const selectedYear = state.season && yearPool.includes(state.season) ? state.season : yearPool.includes(DEFAULT_RANKINGS_YEAR)
+  const selectedYear = state.season && state.season.split(",").every((year) => yearPool.includes(year)) ? state.season : yearPool.includes(DEFAULT_RANKINGS_YEAR)
     ? DEFAULT_RANKINGS_YEAR
     : (sortedYears[0] ?? "")
   const [playerRows, playerImages, teamLogos] = await Promise.all([
-    selectedYear ? fetchPlayerStats([selectedYear], competition) : Promise.resolve([]),
+    selectedYear ? fetchPlayerStats(selectedYear.split(","), competition) : Promise.resolve([]),
     fetchPlayerImages(),
     fetchTeamLogos(),
   ])

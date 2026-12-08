@@ -1,0 +1,25 @@
+.game-by-game { min-width: 0; max-width: 100%; }
+.game-by-game-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 20px 0 16px; color: var(--foreground); font-size: 10px; }
+.game-by-game-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.game-by-game-legend i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; }
+.game-by-game-rolling-dot { background: #a78bfa; }
+.game-by-game-overall-dot { background: var(--muted); }
+.game-by-game-legend .game-by-game-scale { width: 60px; height: 5px; border-radius: 0; background: linear-gradient(to right, hsl(8 56% 60%), hsl(73 56% 60%), hsl(138 56% 60%)); }
+.game-by-game-card { padding: 20px 0 14px; border-top: 1px solid var(--line); }
+.game-by-game-card-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.game-by-game-card-heading h3 { margin: 0; font: 600 12px/1.5 var(--font-sans), sans-serif; }
+.game-by-game-card-heading h3 span { color: var(--muted); font-size: 10px; }
+.game-by-game-card-heading a { color: var(--muted); padding: 0 6px; }
+.game-by-game-card-heading a:hover { color: var(--accent); }
+.game-by-game-summary, .game-by-game-detail { margin: 8px 0 2px; color: var(--muted); font-size: 10px; }
+.game-by-game-detail { color: var(--foreground); }
+.game-by-game-scroll { min-width: 0; max-width: 100%; overflow: hidden; }
+.game-by-game-scroll svg { display: block; width: 100%; max-width: 100%; height: auto; }
+.game-by-game-scroll svg text { fill: var(--muted); font: 14px var(--font-sans), sans-serif; }
+.game-by-game-scroll svg .game-by-game-season { fill: var(--accent); font-weight: 700; }
+.game-by-game-grid { stroke: var(--line); stroke-dasharray: 3 6; }
+.game-by-game-average { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 5 5; pointer-events: none; }
+.game-by-game-rolling { fill: none; stroke: #a78bfa; stroke-width: 3.5; stroke-linejoin: round; stroke-linecap: round; pointer-events: none; }
+.game-by-game-empty { padding: 48px 16px; text-align: center; color: var(--muted); }
+.game-by-game-more { display: block; margin: 16px auto; padding: 8px 16px; border: 1px solid var(--line); border-radius: 6px; color: var(--accent); font-size: 12px; cursor: pointer; }
+@media (max-width: 767px) { .game-by-game-card { padding-top: 16px; } .game-by-game-scroll svg text { font-size: 11px; } .game-by-game-rolling { stroke-width: 2; } }

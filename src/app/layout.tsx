@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Barlow_Condensed, DM_Mono, Geist, Geist_Mono, Manrope } from "next/font/google";
+import { Barlow_Condensed, Bebas_Neue, DM_Mono, Geist, Geist_Mono, Manrope } from "next/font/google";
 import { ClerkProvider } from "@clerk/nextjs";
 import { dark } from "@clerk/themes";
 import { Analytics } from "@vercel/analytics/next";
@@ -36,6 +36,12 @@ const barlowCondensed = Barlow_Condensed({
   subsets: ["latin"],
   weight: ["700", "800", "900"],
   style: ["normal", "italic"],
+});
+
+const bebasNeue = Bebas_Neue({
+  variable: "--font-brand",
+  subsets: ["latin"],
+  weight: "400",
 });
 
 function publicSupabaseOrigin(): string | null {
@@ -75,7 +81,7 @@ export const metadata: Metadata = {
   },
 };
 
-export const viewport: Viewport = { themeColor: "#111733" };
+export const viewport: Viewport = { themeColor: "#0b1a3f" };
 
 export default function RootLayout({
   children,
@@ -86,7 +92,7 @@ export default function RootLayout({
 
   return (
     <ClerkProvider appearance={{ baseTheme: dark, variables: { colorPrimary: "#00f58a", colorBackground: "#11203d", colorText: "#f5f7ff", colorTextSecondary: "#9aa4bf", colorInputBackground: "#0e1b34", borderRadius: "0.5rem" } }}>
-      <html lang="en" className={`${geistSans.variable} ${geistMono.variable} ${barlowCondensed.variable} ${tableSans.variable} ${tableMono.variable}`}>
+      <html lang="en" className={`${geistSans.variable} ${geistMono.variable} ${barlowCondensed.variable} ${bebasNeue.variable} ${tableSans.variable} ${tableMono.variable}`}>
         {supabaseOrigin ? (
           <head>
             <link rel="dns-prefetch" href={supabaseOrigin} />

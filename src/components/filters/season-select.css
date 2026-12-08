@@ -1,0 +1,10 @@
+.season-select { position: relative; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.season-select > label { color: var(--muted); font-size: 9px; font-weight: 500; }
+.season-select > button { display: flex; align-items: center; gap: 5px; width: 100%; min-width: 0; height: 28px; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-deep); color: var(--foreground); text-align: left; font-size: 10px; cursor: pointer; }
+.season-select > button > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.season-select:focus-within { z-index: 330; }
+.season-select-options { position: absolute; z-index: 330; top: 100%; left: 0; min-width: 100%; width: max-content; max-height: 240px; overflow-y: auto; margin-top: 4px; padding: 5px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-deep); box-shadow: 0 8px 20px rgb(0 0 0 / .2); }
+.season-select-options > label { display: flex; flex-direction: row; align-items: center; gap: 8px; min-height: 30px; padding: 4px 6px; color: var(--muted); font-size: 11px; cursor: pointer; }
+.season-select-options > label:hover { background: var(--surface); }
+.season-select-options input { width: 12px; height: 12px; accent-color: var(--accent); }
+.season-select-options > label.season-select-all { border-bottom: 1px solid var(--line); margin-bottom: 2px; color: var(--foreground); }

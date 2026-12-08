@@ -74,7 +74,7 @@ export function AiPageSkeleton() {
 export function ArchetypesPageSkeleton() {
   return (
     <LoadingPage label="Loading player archetypes">
-      <section className="min-h-[720px] bg-[#111733]">
+      <section className="min-h-[720px] bg-[#0b1a3f]">
         <div className="flex gap-3 border-b border-nrl-border p-4">
           <Pulse className="h-9 w-36 rounded-md" />
           <Pulse className="h-9 w-36 rounded-md" />

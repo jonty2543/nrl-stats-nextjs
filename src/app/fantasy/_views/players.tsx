@@ -1,7 +1,7 @@
 import { auth } from "@clerk/nextjs/server"
 import { FantasyDashboard } from "@/components/views/fantasy-dashboard"
 import { getServerProPlotAccess } from "@/lib/access/pro-access-server"
-import { loadDraw2026Data } from "@/lib/draw/load-draw-2026"
+import { loadUpcomingDrawData } from "@/lib/draw/load-draw-2026"
 import {
   fetchFantasyCoachPlayersSnapshot,
   fetchFantasyPlayersSnapshot,
@@ -71,7 +71,7 @@ export default async function FantasyPlayersPage() {
     withOptionalContextTimeout("ownership baseline", fetchLatestFantasyOwnershipBaselineSnapshot(), null),
     fetchPlayerImages(),
     withOptionalContextTimeout("casualty context", fetchRelevantCasualtyWardOutCandidates(), []),
-    withOptionalContextTimeout("draw context", loadDraw2026Data(), null),
+    withOptionalContextTimeout("draw context", loadUpcomingDrawData(), null),
     withOptionalContextTimeout("origin chances", fetchOriginChances(), []),
     withOptionalContextTimeout("player summaries", playerSummariesPromise, []),
   ])

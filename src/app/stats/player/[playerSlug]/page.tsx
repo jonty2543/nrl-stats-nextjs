@@ -1,22 +1,27 @@
-import { PlayerProfileForm } from "@/components/views/player-profile-form";
 import { auth } from "@clerk/nextjs/server";
 import Link from "next/link";
 import { ArrowIcon } from "@/components/site/ui";
 import { notFound } from "next/navigation";
 import { getServerProPlotAccess } from "@/lib/access/pro-access-server";
 import { isAccessibleSeason } from "@/lib/access/season-access";
-import { PLAYER_STATS } from "@/lib/data/constants";
 import { playerSlug as toPlayerSlug } from "@/lib/data/player-slug";
 import type { PlayerStat } from "@/lib/data/types";
 import {
   fetchAvailableYears,
+  fetchMatches,
   fetchPlayerImagesForPlayer,
+  fetchTeamLogos,
   fetchPlayerStatsForPlayerName,
   fetchTeammateLookupRows,
   type PlayerImageRecord,
 } from "@/lib/supabase/queries";
 import { ImageWithFallback } from "@/components/ui/image-with-fallback";
-import { PlayerGameLogTable } from "@/components/views/player-game-log-table";
+import { StatsPlayerProfile } from "@/components/views/stats-player-profile";
+import { profileGameKey, type ProfileGame } from "@/lib/data/profile-game";
+import { fantasyPlayerSlug } from "@/lib/fantasy/player-slug";
+import { normaliseTeamKey } from "@/lib/draw/load-draw-2026";
+import type { Match } from "@/lib/data/types";
+import "@/components/views/stats-player-profile.css";
 
 export const dynamic = "force-dynamic";
 
@@ -29,19 +34,27 @@ interface PlayerGameLogPageProps {
   }>;
 }
 
-const GAME_LOG_STATS = [
-  "Mins Played",
-  "All Run Metres",
-  "Post Contact Metres",
-  "Tackles Made",
-  "Missed Tackles",
-  "Tackle Breaks",
-  "Line Breaks",
-  "Try Assists",
-  "Tries",
-  "Offloads",
-  "Kicking Metres",
-] as const;
+function profileGames(rows: PlayerStat[], matches: Match[], logos: Record<string, string>): Record<string, ProfileGame> {
+  const matchByTeamRound = new Map<string, Match>();
+  for (const match of matches) {
+    matchByTeamRound.set(`${match.Year}|${match.Round}|${normaliseTeamKey(match.Home)}`, match);
+    matchByTeamRound.set(`${match.Year}|${match.Round}|${normaliseTeamKey(match.Away)}`, match);
+  }
+  const logoFor = (team: string | null) => (team ? logos[normaliseTeamKey(team)] ?? logos[team] ?? null : null);
+  const games: Record<string, ProfileGame> = {};
+  for (const row of rows) {
+    const match = matchByTeamRound.get(`${row.Year}|${row.Round}|${normaliseTeamKey(row.Team)}`);
+    let result: string | null = null;
+    if (match) {
+      const isHome = normaliseTeamKey(match.Home) === normaliseTeamKey(row.Team);
+      const own = isHome ? match.Home_Score : match.Away_Score;
+      const other = isHome ? match.Away_Score : match.Home_Score;
+      result = `${own > other ? "W" : own < other ? "L" : "D"} ${own}-${other}`;
+    }
+    games[profileGameKey(row)] = { date: match?.Date ?? null, result, opponentLogo: logoFor(row.Opponent) };
+  }
+  return games;
+}
 
 function latestTeam(rows: PlayerStat[]): string | null {
   return rows[0]?.Team ?? null;
@@ -150,41 +163,45 @@ export default async function PlayerGameLogPage({ params, searchParams }: Player
     ...rows.flatMap((row) => [row.body_image, row.head_image]).filter((source): source is string => typeof source === "string" && source.length > 0),
     ...playerImageSources(playerName, team, playerImages),
   ])];
-  const shownGameLogStats = GAME_LOG_STATS.filter((stat) => PLAYER_STATS.includes(stat));
-  const teammateRows = competition === "nrl" ? await fetchTeammateLookupRows(yearPool) : [];
+  const [teammateRows, matches, teamLogos] = await Promise.all([
+    competition === "nrl" ? fetchTeammateLookupRows(yearPool) : Promise.resolve([]),
+    competition === "nrl" ? fetchMatches(yearPool).catch(() => []) : Promise.resolve([]),
+    fetchTeamLogos().catch(() => ({} as Record<string, string>)),
+  ]);
+  const seasons = [...new Set(rows.map((row) => row.Year))];
 
   return (
-    <div className="space-y-6">
-      <Link href="/stats" className="site-text-action">
-        <ArrowIcon direction="left" /> Player stats
-      </Link>
+    <div>
+      <div className="player-profile-back">
+        <Link href="/stats" className="site-text-action">
+          <ArrowIcon direction="left" /> Player stats
+        </Link>
+        {competition === "nrl" ? (
+          <Link href={`/fantasy/player/${encodeURIComponent(fantasyPlayerSlug(playerName))}`} className="site-text-action">
+            Fantasy profile <ArrowIcon />
+          </Link>
+        ) : null}
+      </div>
 
-      <section className="site-panel flex min-w-0 items-center gap-4 p-5 sm:gap-6">
-        <div className="grid h-20 w-20 shrink-0 place-items-center overflow-hidden rounded-full bg-nrl-panel-2 sm:h-24 sm:w-24">
+      <section className="player-profile-hero">
+        <div className="player-profile-photo">
           <ImageWithFallback
             sources={imageSources}
             alt={playerName}
-            className="h-full w-full object-cover object-top"
             loading="eager"
             fetchPriority="high"
           />
         </div>
         <div className="min-w-0">
-          <p className="site-eyebrow">{[team, position].filter(Boolean).join(" · ") || "Stats profile"}</p>
-          <h1 className="mt-1 truncate text-[length:var(--page-heading-size)] font-bold leading-tight tracking-[-0.035em] text-nrl-text">{playerName}</h1>
-          <p className="mt-1 text-[13px] text-nrl-muted">
-            {yearPool.join(", ")} · {rows.length} games
+          <p className="player-profile-kicker">{[team, position, "Stats profile"].filter(Boolean).join(" · ")}</p>
+          <h1>{playerName}</h1>
+          <p className="player-profile-meta">
+            {seasons.length > 1 ? `${seasons[seasons.length - 1]}–${seasons[0]}` : seasons[0]} · {rows.length} {rows.length === 1 ? "game" : "games"}
           </p>
         </div>
       </section>
 
-      <PlayerProfileForm rows={rows} playerName={playerName} />
-      <PlayerGameLogTable
-        rows={rows}
-        statKeys={shownGameLogStats}
-        playerName={playerName}
-        teammateRows={teammateRows}
-      />
+      <StatsPlayerProfile rows={rows} games={profileGames(rows, matches, teamLogos)} playerName={playerName} teammateRows={teammateRows} />
     </div>
   );
 }

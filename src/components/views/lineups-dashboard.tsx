@@ -2,7 +2,6 @@
 
 import Link from "next/link"
 import { ViewRefresh } from "@/components/site/view-refresh"
-import { matchHref } from "@/lib/site/match-route"
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { formatKickoffTime as formatSydneyKickoffTime, sydneyDateKey, sydneyZoneLabel } from "@/lib/site/kickoff-time"
@@ -153,12 +152,12 @@ function fallbackLineupMatchDetail(match: LineupMatch): LineupMatchDetailData {
 
 const BLUE_GRADIENT_BORDER_STYLE: CSSProperties = {
   background:
-    "linear-gradient(180deg, rgba(28,35,62,0.98), rgba(28,35,62,0.98)) padding-box, linear-gradient(rgba(96,165,250,0.46), rgba(96,165,250,0.46)) border-box",
+    "linear-gradient(180deg, rgba(20,36,76,0.98), rgba(17,31,67,0.98)) padding-box, linear-gradient(rgba(96,165,250,0.46), rgba(96,165,250,0.46)) border-box",
 }
 
 const MATCH_CARD_TEXTURE_STYLE: CSSProperties = {
   backgroundImage:
-    "radial-gradient(circle, rgba(226,239,255,0.08) 0 1px, transparent 1.2px), radial-gradient(circle, rgba(0,245,138,0.06) 0 1px, transparent 1.3px), linear-gradient(90deg, rgba(255,255,255,0.025) 1px, transparent 1px), linear-gradient(0deg, rgba(0,245,138,0.018) 1px, transparent 1px)",
+    "radial-gradient(circle, rgba(226,239,255,0.08) 0 1px, transparent 1.2px), radial-gradient(circle, rgba(226,239,255,0.04) 0 1px, transparent 1.3px), linear-gradient(90deg, rgba(255,255,255,0.025) 1px, transparent 1px), linear-gradient(0deg, rgba(255,255,255,0.018) 1px, transparent 1px)",
   backgroundPosition: "0 0, 9px 10px, 0 0, 0 0",
   backgroundSize: "18px 18px, 22px 22px, 28px 28px, 32px 32px",
 }
@@ -965,16 +964,16 @@ function PlayerMetric({
   compact: boolean
 }) {
   const playerKey = normaliseKey(player.player)
-  const textClass = compact ? "text-[9px]" : "text-[11px]"
+  const textClass = compact ? "text-[8px]" : "text-[10px]"
 
   if (displayMode === "fantasy") {
     if (!canAccessFantasyProjections) {
-      return <div className={`${textClass} whitespace-nowrap font-semibold leading-tight text-emerald-100/60`}>-</div>
+      return <div className={`${textClass} whitespace-nowrap font-medium leading-tight text-emerald-100/60`}>-</div>
     }
     return player.fantasyProjection != null ? (
-      <div className={`${textClass} whitespace-nowrap font-semibold leading-tight text-emerald-100/90`}>{Math.round(player.fantasyProjection)} proj</div>
+      <div className={`${textClass} whitespace-nowrap font-medium leading-tight text-emerald-100/90`}>{Math.round(player.fantasyProjection)} proj</div>
     ) : (
-      <div className={`${textClass} whitespace-nowrap font-semibold leading-tight text-emerald-100/60`}>-</div>
+      <div className={`${textClass} whitespace-nowrap font-medium leading-tight text-emerald-100/60`}>-</div>
     )
   }
 
@@ -982,7 +981,7 @@ function PlayerMetric({
     const odds = tryscorerOdds[playerKey]
     const logo = resolveBookieLogo(odds?.bestBookie)
     return odds?.bestPrice != null ? (
-      <div className={`mt-0.5 flex items-center justify-center gap-1 ${textClass} whitespace-nowrap font-semibold leading-tight text-emerald-100/90`}>
+      <div className={`mt-0.5 flex items-center justify-center gap-1 ${textClass} whitespace-nowrap font-medium leading-tight text-emerald-100/90`}>
         {logo ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={logo} alt={odds.bestBookie ?? ""} className={`${compact ? "h-2.5" : "h-3"} w-auto object-contain`} loading="lazy" />
@@ -990,22 +989,22 @@ function PlayerMetric({
         <span>{odds.bestPrice.toFixed(2)}</span>
       </div>
     ) : (
-      <div className={`${textClass} whitespace-nowrap font-semibold leading-tight text-emerald-100/60`}>-</div>
+      <div className={`${textClass} whitespace-nowrap font-medium leading-tight text-emerald-100/60`}>-</div>
     )
   }
 
   if (displayMode === "edge") {
-    if (!canAccessPremiumBetting) return <div className={`${textClass} whitespace-nowrap font-semibold leading-tight text-emerald-100/60`}>-</div>
+    if (!canAccessPremiumBetting) return <div className={`${textClass} whitespace-nowrap font-medium leading-tight text-emerald-100/60`}>-</div>
     const edge = tryScorerEdge(tryscorerOdds[playerKey])
     return (
-      <div className={`${textClass} whitespace-nowrap font-semibold leading-tight ${edge != null && edge < 0 ? "text-red-200" : "text-emerald-100/90"}`}>
+      <div className={`${textClass} whitespace-nowrap font-medium leading-tight ${edge != null && edge < 0 ? "text-red-200" : "text-emerald-100/90"}`}>
         {edge == null ? "-" : `${edge >= 0 ? "+" : ""}${edge.toFixed(1)}%`}
       </div>
     )
   }
 
   if (displayMode === "betRating") {
-    if (!canAccessPremiumBetting) return <div className={`${textClass} whitespace-nowrap font-semibold leading-tight text-emerald-100/60`}>-</div>
+    if (!canAccessPremiumBetting) return <div className={`${textClass} whitespace-nowrap font-medium leading-tight text-emerald-100/60`}>-</div>
     const odds = tryscorerOdds[playerKey]
     return (
       <div className="mt-0.5 flex justify-center">
@@ -1018,7 +1017,7 @@ function PlayerMetric({
 
   const statLabel = statPerGameLabel(displayMode)
   return (
-    <div className={`${textClass} mt-0.5 whitespace-nowrap font-semibold leading-tight text-emerald-100/90`}>
+    <div className={`${textClass} mt-0.5 whitespace-nowrap font-medium leading-tight text-emerald-100/90`}>
       {formatAverage(playerAverages[playerKey]?.[displayMode], displayMode)}
       {statLabel ? ` ${statLabel}` : ""}
     </div>
@@ -1514,7 +1513,7 @@ function MatchStatsPanel({
   const home = sumLiveStats(liveMatch, match.homeTeam, baseHome)
   const away = sumLiveStats(liveMatch, match.awayTeam, baseAway)
   const isPregame = !hasMatchStarted(liveMatch) && match.homeScore == null && match.awayScore == null
-  const isFixtureOnly = match.matchId.startsWith("draw-2026-")
+  const isFixtureOnly = match.matchId.startsWith("draw-")
   const metricForTeam = (team: LineupTeam | null, isHome: boolean) => {
     const sideMetric = postMatchMetrics.find((metric) => metric.isHome === isHome)
     if (sideMetric) return sideMetric
@@ -2903,7 +2902,7 @@ function PitchPlayer({
             fetchPriority={orientation === "landscape" ? "high" : "auto"}
           />
         </div>
-        <div className={`${compact ? "-right-3 px-1.5 text-[9px]" : "-right-3.5 px-2 text-[10px]"} absolute -top-1 rounded-full bg-blue-950 py-0.5 font-bold text-white`}>
+        <div className={`${compact ? "-right-5 px-1 text-[7px]" : "-right-6 px-1.5 text-[8px]"} absolute -top-1.5 rounded-full bg-blue-950/90 py-0.5 font-semibold leading-none text-white`}>
           {slot}
         </div>
         {isOffFieldStarter ? (
@@ -2912,7 +2911,7 @@ function PitchPlayer({
           </div>
         ) : null}
       </div>
-      <div className={`${compact ? "line-clamp-2 max-w-[4.25rem] text-[9px] leading-[0.7rem]" : "text-[11px]"} mx-auto mt-0.5 overflow-hidden whitespace-normal break-normal font-bold text-white drop-shadow`} title={player.player}>
+      <div className={`${compact ? "line-clamp-2 max-w-[4.25rem] text-[8px] leading-[0.65rem]" : "text-[10px]"} mx-auto mt-0.5 overflow-hidden whitespace-normal break-normal font-semibold text-white drop-shadow`} title={player.player}>
         {compact ? compactPitchDisplayName(player) : displayName(player)}
       </div>
       {showPlayerMetric ? (
@@ -4112,7 +4111,7 @@ function LineupCard({
   const awayTeamForDisplay =
     detailMatch.awayTeam ? { ...detailMatch.awayTeam, players: awayPlayers } : historicalTeamFromStats(matchStats, matchStats?.away, "Away", awayPlayers)
   const hasLineupData = homePlayers.length > 0 || awayPlayers.length > 0
-  const isFixtureOnly = detailMatch.matchId.startsWith("draw-2026-") && !hasLineupData && matchStats == null
+  const isFixtureOnly = detailMatch.matchId.startsWith("draw-") && !hasLineupData && matchStats == null
   const [isExpanded, setIsExpanded] = useState(initiallyExpanded)
   const [selectedPlayer, setSelectedPlayer] = useState<LineupPlayer | null>(null)
   const [detailView, setDetailView] = useState<LineupDetailView | null>(null)
@@ -4537,44 +4536,16 @@ function LineupSelectors({
   selectedRound,
   selectedYear,
   selectedCompetition,
-  showXPointsToggle,
-  showMatchCardXPoints,
-  onShowMatchCardXPointsChange,
 }: {
   yearOptions: LineupYearOption[]
   roundOptions: LineupRoundOption[]
   selectedRound: string
   selectedYear: number
   selectedCompetition: LineupCompetition
-  showXPointsToggle: boolean
-  showMatchCardXPoints: boolean
-  onShowMatchCardXPointsChange: (show: boolean) => void
 }) {
   return (
-    <div className="mb-3 flex flex-wrap justify-end gap-2 sm:mb-0">
-      {showXPointsToggle ? (
-        <div className="flex items-center gap-2 rounded-full border border-violet-300/35 bg-nrl-panel/90 px-3 py-1.5 text-[10px] font-black uppercase tracking-wide text-nrl-text shadow-[0_14px_30px_rgba(0,0,0,0.24)]">
-          <span>xPoints</span>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={showMatchCardXPoints}
-            aria-label="Show xPoints on match cards"
-            onClick={() => onShowMatchCardXPointsChange(!showMatchCardXPoints)}
-            className={`relative h-5 w-9 rounded-full border transition-colors ${showMatchCardXPoints ? "border-violet-300/60 bg-violet-400/45" : "border-white/20 bg-white/10"}`}
-          >
-            <span className={`absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${showMatchCardXPoints ? "translate-x-4" : "translate-x-0"}`} />
-          </button>
-        </div>
-      ) : (
-        <BillingPageLink
-          className="inline-flex items-center rounded-full border border-violet-300/35 bg-nrl-panel/90 px-4 py-2 text-[10px] font-black uppercase tracking-wide text-violet-200 shadow-[0_14px_30px_rgba(0,0,0,0.24)] transition-colors hover:border-violet-300/70 hover:bg-violet-400/10 hover:text-white"
-          aria-label="Upgrade to Pro"
-        >
-          Pro
-        </BillingPageLink>
-      )}
-      <label className="block w-36 sm:w-40">
+    <div className="mb-6 flex items-center justify-end gap-2">
+      <label className="block w-28 min-w-0 shrink sm:w-32">
         <span className="sr-only">Select competition</span>
         <select
           value={selectedCompetition}
@@ -4585,7 +4556,7 @@ function LineupSelectors({
             if (competitionValue) params.set("competition", competitionValue)
             window.location.href = `/matches${params.toString() ? `?${params.toString()}` : ""}`
           }}
-          className="w-full rounded-full border border-blue-300/35 bg-nrl-panel/90 px-4 py-2 text-xs font-black uppercase tracking-wide text-nrl-text shadow-[0_14px_30px_rgba(0,0,0,0.24)] outline-none transition-colors hover:border-nrl-accent/60 focus:border-nrl-accent"
+          className="w-full rounded-full border border-blue-300/35 bg-nrl-panel/90 py-1.5 pl-3 pr-7 text-[11px] font-black uppercase tracking-wide text-nrl-text shadow-[0_14px_30px_rgba(0,0,0,0.24)] outline-none transition-colors hover:border-nrl-accent/60 focus:border-nrl-accent"
         >
           <option value="pacificChampionship">Pacific Championship</option>
           <option value="rlwc">RLWC</option>
@@ -4597,7 +4568,7 @@ function LineupSelectors({
         </select>
       </label>
       {yearOptions.length > 0 ? (
-        <label className="block w-40 sm:w-48">
+        <label className="block w-28 min-w-0 shrink sm:w-32">
           <span className="sr-only">Select year</span>
           <select
             value={String(selectedYear)}
@@ -4607,7 +4578,7 @@ function LineupSelectors({
               if (competitionValue) params.set("competition", competitionValue)
               window.location.href = `/matches?${params.toString()}`
             }}
-            className="w-full rounded-full border border-blue-300/35 bg-nrl-panel/90 px-4 py-2 text-xs font-black uppercase tracking-wide text-nrl-text shadow-[0_14px_30px_rgba(0,0,0,0.24)] outline-none transition-colors hover:border-nrl-accent/60 focus:border-nrl-accent"
+            className="w-full rounded-full border border-blue-300/35 bg-nrl-panel/90 py-1.5 pl-3 pr-7 text-[11px] font-black uppercase tracking-wide text-nrl-text shadow-[0_14px_30px_rgba(0,0,0,0.24)] outline-none transition-colors hover:border-nrl-accent/60 focus:border-nrl-accent"
           >
             {yearOptions.map((year) => (
               <option key={year.value} value={year.value}>
@@ -4618,7 +4589,7 @@ function LineupSelectors({
         </label>
       ) : null}
       {roundOptions.length > 0 ? (
-        <label className="block w-40 sm:w-48">
+        <label className="block w-28 min-w-0 shrink sm:w-32">
           <span className="sr-only">Select round</span>
           <select
             value={selectedRound}
@@ -4631,7 +4602,7 @@ function LineupSelectors({
               if (competitionValue) params.set("competition", competitionValue)
               window.location.href = `/matches?${params.toString()}`
             }}
-            className="w-full rounded-full border border-blue-300/35 bg-nrl-panel/90 px-4 py-2 text-xs font-black uppercase tracking-wide text-nrl-text shadow-[0_14px_30px_rgba(0,0,0,0.24)] outline-none transition-colors hover:border-nrl-accent/60 focus:border-nrl-accent"
+            className="w-full rounded-full border border-blue-300/35 bg-nrl-panel/90 py-1.5 pl-3 pr-7 text-[11px] font-black uppercase tracking-wide text-nrl-text shadow-[0_14px_30px_rgba(0,0,0,0.24)] outline-none transition-colors hover:border-nrl-accent/60 focus:border-nrl-accent"
           >
             {roundOptions.map((round) => (
               <option key={round.value} value={round.value}>
@@ -4665,7 +4636,7 @@ export function LineupsDashboard({
 }: LineupsDashboardProps) {
   const [displayMode, setDisplayMode] = useState<DisplayMode>("Line Breaks")
   const [statsSource, setStatsSource] = useState<StatsSource>(selectedCompetition === "origin" ? "origin2026" : "nrl2026")
-  const [showMatchCardXPoints, setShowMatchCardXPoints] = useState(true)
+  const showMatchCardXPoints = true
   const [matchDetails, setMatchDetails] = useState<Record<string, { status: "loading" | "loaded" | "error"; detail: LineupMatchDetailData | null }>>({})
   const requestedMatchDetailsRef = useRef(new Set<string>())
   const [supplementalData, setSupplementalData] = useState<{
@@ -4807,9 +4778,6 @@ export function LineupsDashboard({
         selectedRound={selectedRound}
         selectedYear={selectedYear}
         selectedCompetition={selectedCompetition}
-        showXPointsToggle={canAccessFantasyProjections}
-        showMatchCardXPoints={showMatchCardXPoints}
-        onShowMatchCardXPointsChange={setShowMatchCardXPoints}
       />}
       {matches.length > 0 ? (
         <div className="space-y-11">
@@ -4820,7 +4788,6 @@ export function LineupsDashboard({
               </div>
               {group.matches.map((match) => (
                 <div key={match.matchId} className="space-y-3">
-                {!detailPage ? <Link className="site-text-action" href={matchHref({ year, competition: selectedCompetition, round: match.round || selectedRound, matchId: match.matchId })}>Open {match.match} details</Link> : null}
                 <LineupCard
                   initiallyExpanded={detailPage}
                   match={match}

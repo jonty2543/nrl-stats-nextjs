@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 export default function MatchesLayout({ children }: { children: React.ReactNode }) {
   return (
     <SitePage className="matches-page">
-      <PageHeader title="Matches" description="Fixtures and results by round, with team lists, injuries and Short Side predictions." />
+      <PageHeader title="Matches" />
       {children}
     </SitePage>
   );

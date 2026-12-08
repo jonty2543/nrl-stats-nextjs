@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import type { PlayerStat } from "@/lib/data/types";
 import { PLAYER_ATTACK_POSITIONS } from "@/lib/data/player-attack";
 import { buildMatchupHeatmap, GROUPED_MATCHUP_POSITIONS, MATCHUP_METRICS, type MatchupPosition, type MatchupDirection, type MatchupMetric, type MatchupValueMode } from "@/lib/data/matchup-heatmap";
@@ -82,8 +83,11 @@ function maxRoundFromOptions(options: { value: string; label: string }[]): numbe
   return Math.max(0, ...options.map((option) => roundNumber(option.label) ?? roundNumber(option.value) ?? 0));
 }
 
-export function MatchupHeatmap({ year, competition, round, roundOptions, gameWindow, teamLogos, initialRows, direction = "defense", efficiency = false, onRoundChange, onDirectionChange }: {
+export function MatchupHeatmap({ year, competition, round, roundOptions, gameWindow, teamLogos, initialRows, direction = "defense", efficiency = false, onRoundChange, onDirectionChange, controlsContainer, extraControlsContainer }: {
   teamLogos: Record<string, string>; year: string; competition: "nrl" | "cup" | "international" | "origin"; round: string; roundOptions: { value: string; label: string }[]; gameWindow: number | null; initialRows?: PlayerStat[]; direction?: MatchupDirection; efficiency?: boolean; onRoundChange: (round: string) => void; onDirectionChange: (direction: MatchupDirection) => void;
+  /** When given, the controls render into the page's filter bar (main row and More options) instead of above the table. */
+  controlsContainer?: HTMLElement | null;
+  extraControlsContainer?: HTMLElement | null;
 }) {
   const [metric, setMetric] = useState<MatchupMetric>("Run metres");
   const [efficiencyBaseMetric, setEfficiencyBaseMetric] = useState<TeamAttackEfficiencyBaseStat>("Runs");
@@ -186,25 +190,31 @@ export function MatchupHeatmap({ year, competition, round, roundOptions, gameWin
   }), [positions, summarySourceTeams]);
   const summaryScopeLabel = round === "all" ? "visible teams" : "season";
 
-  return <div className="space-y-3">
-    <div className="flex flex-nowrap items-end gap-3 overflow-x-auto [scrollbar-width:thin]">
-      <div className="w-24 shrink-0"><Select label="For / Against" compact value={direction === "defense" ? "Against" : "For"} options={["For", "Against"]} onChange={(value) => onDirectionChange(value === "Against" ? "defense" : "attack")} /></div>
-      <div className="w-36 shrink-0"><Select label="Stat" compact value={effectiveMetric} options={metricOptions} onChange={(value) => setMetric(value as MatchupMetric)} /></div>
-      {efficiency ? <div className="w-22 shrink-0"><Select label="Per" compact value={efficiencyBaseMetric} options={[...TEAM_ATTACK_EFFICIENCY_BASE_STATS]} onChange={(value) => setEfficiencyBaseMetric(value as TeamAttackEfficiencyBaseStat)} /></div> : null}
-      {!efficiency ? <div className="w-28 shrink-0"><Select label="Display" compact value={valueMode} options={["Average", "Total", "Percentage"]} onChange={(value) => setValueMode(value as MatchupValueMode)} /></div> : null}
-      <div className="w-24 shrink-0"><Select label="Round" compact value={round} options={roundOptions} onChange={onRoundChange} /></div>
-      <button type="button" aria-pressed={groupOutsideBacks} className={`min-h-[34px] rounded-md border px-3 py-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-nrl-accent ${groupOutsideBacks ? "border-nrl-accent bg-nrl-accent/15 text-nrl-accent" : "border-nrl-border bg-nrl-panel-2 text-nrl-text"}`} onClick={() => {
+  const controls = <>
+      <div><Select label="For / Against" compact value={direction === "defense" ? "Against" : "For"} options={["For", "Against"]} onChange={(value) => onDirectionChange(value === "Against" ? "defense" : "attack")} /></div>
+      <div><Select label="Stat" compact value={effectiveMetric} options={metricOptions} onChange={(value) => setMetric(value as MatchupMetric)} /></div>
+      {efficiency ? <div><Select label="Per" compact value={efficiencyBaseMetric} options={[...TEAM_ATTACK_EFFICIENCY_BASE_STATS]} onChange={(value) => setEfficiencyBaseMetric(value as TeamAttackEfficiencyBaseStat)} /></div> : null}
+      {!efficiency ? <div><Select label="Display" compact value={valueMode} options={["Average", "Total", "Percentage"]} onChange={(value) => setValueMode(value as MatchupValueMode)} /></div> : null}
+  </>;
+  const extraControls = <>
+      <div><Select label="Round" compact value={round} options={roundOptions} onChange={onRoundChange} /></div>
+      <button type="button" aria-pressed={groupOutsideBacks} style={{ fontSize: 9 }} className={`h-[26px] w-full min-w-0 self-end truncate whitespace-nowrap rounded-md border px-2 font-semibold focus-visible:outline-2 focus-visible:outline-nrl-accent ${groupOutsideBacks ? "border-nrl-accent bg-nrl-accent/15 text-nrl-accent" : "border-nrl-border bg-nrl-panel-2 text-nrl-text"}`} onClick={() => {
         setGroupOutsideBacks(!groupOutsideBacks);
         if (!groupOutsideBacks && ["Fullbacks", "Wingers", "Centres"].includes(sortPosition)) setSortPosition("Outside Backs");
         else if (groupOutsideBacks && sortPosition === "Outside Backs") setSortPosition("Fullbacks");
-      }}>Group OB</button>
-    </div>
+      }}>Group outside backs</button>
+  </>;
+
+  return <div className="space-y-3">
+    {controlsContainer && extraControlsContainer
+      ? <>{createPortal(controls, controlsContainer)}{createPortal(extraControls, extraControlsContainer)}</>
+      : <div className="stats-filter-bar"><div className="stats-filter-primary">{controls}{extraControls}</div></div>}
     {error === key ? <div role="alert">Unable to load matchup data. <button className="text-nrl-accent underline" onClick={() => setAttempt((value) => value + 1)}>Retry</button></div>
       : !hasRowsSource ? <div role="status" className="p-8 text-center text-nrl-muted">Loading matchup data…</div>
       : !teams.length ? <div className="p-8 text-center text-nrl-muted">No matchup data for this selection.</div>
       : <>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] border-separate border-spacing-1.5 text-[11px]">
+          <table className="matchup-heatmap-table w-full min-w-[560px] border-separate border-spacing-1">
             <caption className="sr-only">Team {effectiveMetric.toLowerCase()} {efficiency ? `per ${efficiencyBaseMetric.toLowerCase()}` : valueMode.toLowerCase()} by position</caption>
             <thead><tr><th scope="col" className="sticky left-0 z-20 w-14 min-w-14 bg-nrl-panel px-2 shadow-[8px_0_0_var(--color-nrl-panel)]"><button type="button" onClick={() => setSortPosition("Team")} title="Restore team order" className="rounded py-2 focus-visible:outline-2 focus-visible:outline-nrl-accent">Team</button></th>{positions.map((position) => <th scope="col" key={position} aria-sort={sortPosition === position ? sortAscending ? "ascending" : "descending" : "none"} className="px-1.5 py-2">
               <button type="button" className={`w-full whitespace-nowrap rounded py-1 focus-visible:outline-2 focus-visible:outline-nrl-accent ${sortPosition === position ? "text-nrl-accent" : "hover:text-nrl-accent"}`} onClick={() => {
@@ -216,7 +226,7 @@ export function MatchupHeatmap({ year, competition, round, roundOptions, gameWin
             </th>)}</tr></thead>
             <tbody>{sortedTeams.map((team) => <tr key={team.team}>
               <th scope="row" className="sticky left-0 z-10 w-14 min-w-14 bg-nrl-panel px-2 shadow-[8px_0_0_var(--color-nrl-panel)]" title={`${team.team} · ${team.games} games`}>
-                {logoFor(team.team, logos) ? <Image src={logoFor(team.team, logos)!} alt={team.team} width={28} height={28} unoptimized data-team-logo={isRabbitohs(team.team) ? "rabbitohs" : undefined} className={`mx-auto h-7 w-7 object-contain ${isRabbitohs(team.team) ? "team-logo-rabbitohs" : ""}`} /> : <span aria-label={team.team} className="text-nrl-muted">{team.team.slice(0, 3).toUpperCase()}</span>}
+                {logoFor(team.team, logos) ? <Image src={logoFor(team.team, logos)!} alt={team.team} width={28} height={28} unoptimized data-team-logo={isRabbitohs(team.team) ? "rabbitohs" : undefined} className={`mx-auto h-5 w-5 object-contain ${isRabbitohs(team.team) ? "team-logo-rabbitohs" : ""}`} /> : <span aria-label={team.team} className="text-nrl-muted">{team.team.slice(0, 3).toUpperCase()}</span>}
               </th>
               {team.cells.map((cell, index) => {
                 const range = columnRanges[index];
@@ -226,7 +236,7 @@ export function MatchupHeatmap({ year, competition, round, roundOptions, gameWin
                 const colorRatio = higherIsGood ? fraction : 1 - fraction;
                 const valueSuffix = effectiveMetric === "Tackle efficiency" ? "%" : !efficiency && valueMode === "Percentage" ? "%" : "";
                 const decimals = efficiency ? 2 : 1;
-                return <td key={cell.position} className={`rounded px-1.5 py-1.5 text-center font-bold ${cell.value === null ? "text-nrl-muted" : "text-nrl-bg"}`} style={cell.value === null ? undefined : { backgroundColor: `color-mix(in srgb, ${singleAxisHeatColor(colorRatio)} 82%, var(--color-nrl-panel))` }} title={`${team.team} vs ${cell.position}: ${cell.value?.toFixed(decimals) ?? "No data"}${valueSuffix}${effectiveMetric === "Tackle efficiency" ? " tackle efficiency" : efficiency ? ` ${effectiveMetric.toLowerCase()} per ${efficiencyBaseMetric.toLowerCase()}` : valueMode === "Percentage" ? " share" : valueMode === "Total" ? ` total ${effectiveMetric.toLowerCase()}` : ` ${effectiveMetric.toLowerCase()} per game`} (${cell.games} games)`}>{cell.value?.toFixed(decimals) ?? "—"}{cell.value == null ? "" : valueSuffix}</td>;
+                return <td key={cell.position} className={`rounded px-1 py-1 text-center font-semibold tabular-nums ${cell.value === null ? "text-nrl-muted" : "text-nrl-bg"}`} style={cell.value === null ? undefined : { backgroundColor: `color-mix(in srgb, ${singleAxisHeatColor(colorRatio)} 70%, var(--color-nrl-panel))`, fontSize: 10 }} title={`${team.team} vs ${cell.position}: ${cell.value?.toFixed(decimals) ?? "No data"}${valueSuffix}${effectiveMetric === "Tackle efficiency" ? " tackle efficiency" : efficiency ? ` ${effectiveMetric.toLowerCase()} per ${efficiencyBaseMetric.toLowerCase()}` : valueMode === "Percentage" ? " share" : valueMode === "Total" ? ` total ${effectiveMetric.toLowerCase()}` : ` ${effectiveMetric.toLowerCase()} per game`} (${cell.games} games)`}>{cell.value?.toFixed(decimals) ?? "—"}{cell.value == null ? "" : valueSuffix}</td>;
               })}
             </tr>)}</tbody>
             <tfoot>{[
@@ -238,7 +248,7 @@ export function MatchupHeatmap({ year, competition, round, roundOptions, gameWin
                 <th scope="row" className="sticky left-0 z-10 bg-nrl-panel px-2 py-2 text-center font-black text-nrl-accent shadow-[8px_0_0_var(--color-nrl-panel)]" title={row.title}>{row.label}</th>
                 {summaryCells.map((cell) => {
                   const value = cell[row.key];
-                  return <td key={`${row.key}-${cell.position}`} className="rounded bg-nrl-panel-2 px-1.5 py-1.5 text-center font-black text-nrl-accent" title={`${cell.position} ${row.title.toLowerCase()}`}>{value == null ? "—" : `${value.toFixed(efficiency ? 2 : 1)}${effectiveMetric === "Tackle efficiency" || (!efficiency && valueMode === "Percentage") ? "%" : ""}`}</td>;
+                  return <td key={`${row.key}-${cell.position}`} className="rounded bg-nrl-panel-2 px-1 py-1 text-center font-semibold tabular-nums text-nrl-accent" style={{ fontSize: 10 }} title={`${cell.position} ${row.title.toLowerCase()}`}>{value == null ? "—" : `${value.toFixed(efficiency ? 2 : 1)}${effectiveMetric === "Tackle efficiency" || (!efficiency && valueMode === "Percentage") ? "%" : ""}`}</td>;
                 })}
               </tr>
             ))}</tfoot>

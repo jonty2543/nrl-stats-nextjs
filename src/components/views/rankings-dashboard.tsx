@@ -5,10 +5,12 @@ import { useStatsNavigation } from "@/components/site/use-stats-navigation"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { ImageWithFallback } from "@/components/ui/image-with-fallback"
+import { StatsFilterBar } from "@/components/filters/stats-filter-bar";
 import { CompetitionToggle } from "@/components/ui/competition-toggle"
 import { PillRadio } from "@/components/ui/pill-radio"
 import { PlayerImageWithFallback } from "@/components/ui/player-image-with-fallback"
 import { Select } from "@/components/ui/select"
+import { SeasonSelect } from "@/components/filters/season-select"
 import { playerSlug } from "@/lib/data/player-slug"
 import type { PlayerStat, TeamStat } from "@/lib/data/types"
 import type { PlayerImageRecord } from "@/lib/supabase/queries"
@@ -465,25 +467,7 @@ function formChangeClass(value: number, statKey: string): string {
   return "text-nrl-muted"
 }
 
-function FiltersButton({ open, onClick }: { open: boolean; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      aria-expanded={open}
-      aria-controls="ranking-filters"
-      aria-label={open ? "Hide filters" : "Show filters"}
-      title={open ? "Hide filters" : "Show filters"}
-      onClick={onClick}
-      className={`grid h-8 w-8 shrink-0 place-items-center rounded-md border transition-colors ${open ? "border-nrl-accent/60 bg-nrl-accent/10 text-nrl-accent" : "border-nrl-border bg-nrl-panel-2 text-nrl-muted hover:text-nrl-text"}`}
-    >
-      <span aria-hidden="true" className="flex w-3.5 flex-col gap-[3px]">
-        <span className="h-px w-full rounded-full bg-current" />
-        <span className="h-px w-full rounded-full bg-current" />
-        <span className="h-px w-full rounded-full bg-current" />
-      </span>
-    </button>
-  )
-}
+
 
 function compareRankingEntries(direction: SortDirection) {
   return (a: RankingEntry, b: RankingEntry) => {
@@ -922,9 +906,8 @@ export function RankingsDashboard({ initialCompetition = "nrl", syncUrl = false,
 
   return (
     <div className="space-y-4">
-      {syncUrl ? <div className="w-40"><Select label="Season" value={activeYear} options={yearsForCompetition(competition)} onChange={(year) => navigateStats({ season: year })} /></div> : null}
-      <div className="grid grid-cols-1 items-start gap-x-3 gap-y-6 sm:grid-cols-[minmax(220px,320px)_minmax(0,1fr)]">
-        <div className="flex min-w-0 items-end sm:col-span-2">
+
+      <div className="flex min-w-0 items-end sm:col-span-2">
           <CompetitionToggle
             value={competition}
             onChange={(value) => void changeCompetition(value)}
@@ -932,8 +915,7 @@ export function RankingsDashboard({ initialCompetition = "nrl", syncUrl = false,
             showInternational
             showOrigin
             hideLabel
-            fullWidth
-            className="w-full"
+            className="stats-competition"
             logoOverrides={{
               cup: ["/images/competitions/nsw-cup.png"],
               origin: ["/images/competitions/origin-transparent.png"],
@@ -941,10 +923,10 @@ export function RankingsDashboard({ initialCompetition = "nrl", syncUrl = false,
             }}
           />
         </div>
-        <div className="min-w-0 sm:col-start-1 sm:row-start-2">
+<StatsFilterBar primary={<><div className="min-w-0 ">
           <Select
             label="View"
-            hideLabel
+
             value={`${view}_${section}`}
             options={[
               { label: "Players", options: [{ value: "players_rankings", label: "Player stats" }, { value: "players_form", label: "Player form" }] },
@@ -953,7 +935,46 @@ export function RankingsDashboard({ initialCompetition = "nrl", syncUrl = false,
             onChange={changeView}
           />
         </div>
-        <div ref={rankingFinderRef} className="relative min-w-0 sm:col-start-2 sm:row-start-2">
+<div className="w-40 shrink-0">
+            <Select label="Stat" compact value={effectiveStatKey} options={activeStatOptions.map((option) => ({ value: option.key, label: option.label }))} onChange={(value) => { setStatKey(value); if (syncUrl) navigateStats({ sort: `stat:${value}`, dir: valueSortDirection }); }} />
+          </div>
+{syncUrl ? <div className="w-40"><SeasonSelect value={activeYear.split(",")} options={yearsForCompetition(competition)} onChange={(years) => navigateStats({ season: years.join(",") })} /></div> : null}</>} open={filtersOpen} onOpenChange={setFiltersOpen} summary={[view === "players" && positionFilter !== "All Positions" && positionFilter, effectivePerStatKey && `per ${perStatUnitLabel(effectivePerStatKey, activeStatOptions)}`, minGames !== 4 && `${minGames}+ games`, view === "players" && minMinutes !== 40 && `${minMinutes}+ min`]} onReset={() => { setPositionFilter("All Positions"); setMinGames(competition === "origin" || competition === "international" ? 1 : 4); setMinMinutes(40); setMinPriorGames(competition === "origin" || competition === "international" ? 1 : 5); setPerStatKey(""); setMode("average"); setCupLeague("All Cup"); }}>
+<div className="w-40 shrink-0">
+            <Select label="Per stat" compact value={effectivePerStatKey} options={[{ value: "", label: "Add per stat" }, ...activeStatOptions.map((option) => ({ value: option.key, label: option.label }))]} onChange={setPerStatKey} />
+          </div>
+{view === "players" ? <div className="w-32 shrink-0"><Select label="Position" compact value={positionFilter} options={POSITION_FILTERS} onChange={setPositionFilter} /></div> : null}
+{competition === "cup" && view === "players" ? (
+            <div className="w-24 shrink-0"><Select label="Cup" compact value={cupLeague} options={["All Cup", "NSW Cup", "QLD Cup"]} onChange={setCupLeague} /></div>
+          ) : null}
+{competition === "international" ? (
+            <div className="w-32 shrink-0"><Select label="Competition" compact value={internationalCompetition} options={INTERNATIONAL_COMPETITIONS.map((option) => ({ value: option.value, label: option.label }))} onChange={setInternationalCompetition} /></div>
+          ) : null}
+<div className="flex shrink-0 flex-col gap-0.5">
+            <span className="text-[8px] font-semibold uppercase tracking-wide text-nrl-muted">{section === "form" ? "Form sample" : "Values"}</span>
+            <PillRadio
+              variant="outline"
+              options={section === "form" ? competition === "international" || competition === "origin" ? ["L1", "L3"] : ["L3", "L5"] : ["Average", "Total"]}
+              value={section === "form" ? `L${formWindow}` : mode === "average" ? "Average" : "Total"}
+              onChange={(value) => section === "form" ? setFormWindow(value === "L1" ? 1 : value === "L5" ? 5 : 3) : setMode(value === "Total" ? "total" : "average")}
+            />
+          </div>
+<label className="flex w-24 shrink-0 flex-col gap-0.5">
+              <span className="text-[8px] font-semibold uppercase tracking-wide text-nrl-muted">Min games</span>
+              <input type="number" min={1} max={30} value={minGames} onChange={(event) => setMinGames(Math.max(1, Number(event.target.value) || 1))} className="h-8 rounded-md border border-nrl-border bg-nrl-panel px-2.5 text-[10px] text-nrl-text outline-none focus:border-nrl-accent" />
+            </label>
+{section === "form" ? (
+              <label className="flex w-24 shrink-0 flex-col gap-0.5">
+                <span className="text-[8px] font-semibold uppercase tracking-wide text-nrl-muted">Min prior games</span>
+                <input type="number" min={1} max={20} value={minPriorGames} onChange={(event) => setMinPriorGames(Math.min(20, Math.max(1, Number(event.target.value) || 1)))} className="h-8 rounded-md border border-nrl-border bg-nrl-panel px-2.5 text-[10px] text-nrl-text outline-none focus:border-nrl-accent" />
+              </label>
+            ) : null}
+{view === "players" ? (
+              <label className="flex w-24 shrink-0 flex-col gap-0.5">
+                <span className="text-[8px] font-semibold uppercase tracking-wide text-nrl-muted">Min minutes</span>
+                <input type="number" min={0} max={80} value={minMinutes} onChange={(event) => setMinMinutes(Math.max(0, Number(event.target.value) || 0))} className="h-8 rounded-md border border-nrl-border bg-nrl-panel px-2.5 text-[10px] text-nrl-text outline-none focus:border-nrl-accent" />
+              </label>
+            ) : null}
+<div ref={rankingFinderRef} className="stats-filter-wide relative min-w-0 sm:col-start-2 sm:row-start-2">
           <label htmlFor="ranking-finder-input" className="sr-only">Find a ranking</label>
           <input
             ref={rankingFinderInputRef}
@@ -987,37 +1008,14 @@ export function RankingsDashboard({ initialCompetition = "nrl", syncUrl = false,
             </div>
           ) : null}
         </div>
-      </div>
+</StatsFilterBar>
 
       <section className="relative overflow-hidden rounded-2xl border border-nrl-border bg-nrl-panel shadow-[0_18px_42px_rgba(0,0,0,0.18)]" aria-busy={competitionLoading}>
-        <div className="flex flex-wrap items-end gap-3 overflow-hidden border-b border-nrl-border px-4 py-3 sm:flex-nowrap sm:overflow-x-auto sm:[scrollbar-width:thin]">
-          <div className="w-40 shrink-0">
-            <Select label="Stat 1" compact value={effectiveStatKey} options={activeStatOptions.map((option) => ({ value: option.key, label: option.label }))} onChange={(value) => { setStatKey(value); if (syncUrl) navigateStats({ sort: `stat:${value}`, dir: valueSortDirection }); }} />
-          </div>
-          <div className="w-40 shrink-0">
-            <Select label="Per stat" compact value={effectivePerStatKey} options={[{ value: "", label: "Add per stat" }, ...activeStatOptions.map((option) => ({ value: option.key, label: option.label }))]} onChange={setPerStatKey} />
-          </div>
-          {view === "players" ? <div className="w-32 shrink-0"><Select label="Position" compact value={positionFilter} options={POSITION_FILTERS} onChange={setPositionFilter} /></div> : null}
-          {competition === "cup" && view === "players" ? (
-            <div className="w-24 shrink-0"><Select label="Cup" compact value={cupLeague} options={["All Cup", "NSW Cup", "QLD Cup"]} onChange={setCupLeague} /></div>
-          ) : null}
-          {competition === "international" ? (
-            <div className="w-32 shrink-0"><Select label="Competition" compact value={internationalCompetition} options={INTERNATIONAL_COMPETITIONS.map((option) => ({ value: option.value, label: option.label }))} onChange={setInternationalCompetition} /></div>
-          ) : null}
-          <div className="flex shrink-0 flex-col gap-0.5">
-            <span className="text-[8px] font-semibold uppercase tracking-wide text-nrl-muted">{section === "form" ? "Form sample" : "Values"}</span>
-            <PillRadio
-              variant="outline"
-              options={section === "form" ? competition === "international" || competition === "origin" ? ["L1", "L3"] : ["L3", "L5"] : ["Average", "Total"]}
-              value={section === "form" ? `L${formWindow}` : mode === "average" ? "Average" : "Total"}
-              onChange={(value) => section === "form" ? setFormWindow(value === "L1" ? 1 : value === "L5" ? 5 : 3) : setMode(value === "Total" ? "total" : "average")}
-            />
-          </div>
-        </div>
+
 
         <div className="flex items-center justify-between gap-3 border-b border-nrl-border px-4 py-3 sm:px-5">
           <h1 className="min-w-0 truncate text-sm font-black text-nrl-text sm:text-base">{rankingTitle}</h1>
-          <FiltersButton open={filtersOpen} onClick={() => setFiltersOpen((current) => !current)} />
+
         </div>
 
         {competitionLoading ? (
@@ -1032,30 +1030,7 @@ export function RankingsDashboard({ initialCompetition = "nrl", syncUrl = false,
           </div>
         ) : null}
 
-        {filtersOpen ? (
-          <div id="ranking-filters" className="flex flex-wrap items-end gap-3 overflow-hidden border-b border-nrl-border bg-nrl-panel-2 px-4 py-3 sm:flex-nowrap sm:overflow-x-auto sm:[scrollbar-width:thin]">
-            <label className="flex w-24 shrink-0 flex-col gap-0.5">
-              <span className="text-[8px] font-semibold uppercase tracking-wide text-nrl-muted">Min games</span>
-              <input type="number" min={1} max={30} value={minGames} onChange={(event) => setMinGames(Math.max(1, Number(event.target.value) || 1))} className="h-8 rounded-md border border-nrl-border bg-nrl-panel px-2.5 text-[10px] text-nrl-text outline-none focus:border-nrl-accent" />
-            </label>
-            {section === "form" ? (
-              <label className="flex w-24 shrink-0 flex-col gap-0.5">
-                <span className="text-[8px] font-semibold uppercase tracking-wide text-nrl-muted">Min prior games</span>
-                <input type="number" min={1} max={20} value={minPriorGames} onChange={(event) => setMinPriorGames(Math.min(20, Math.max(1, Number(event.target.value) || 1)))} className="h-8 rounded-md border border-nrl-border bg-nrl-panel px-2.5 text-[10px] text-nrl-text outline-none focus:border-nrl-accent" />
-              </label>
-            ) : null}
-            {view === "players" ? (
-              <label className="flex w-24 shrink-0 flex-col gap-0.5">
-                <span className="text-[8px] font-semibold uppercase tracking-wide text-nrl-muted">Min minutes</span>
-                <input type="number" min={0} max={80} value={minMinutes} onChange={(event) => setMinMinutes(Math.max(0, Number(event.target.value) || 0))} className="h-8 rounded-md border border-nrl-border bg-nrl-panel px-2.5 text-[10px] text-nrl-text outline-none focus:border-nrl-accent" />
-              </label>
-            ) : null}
-            <div className="flex shrink-0 flex-col gap-0.5">
-              <span className="text-[8px] font-semibold uppercase tracking-wide text-nrl-muted">Season</span>
-              <div className="grid h-8 min-w-20 place-items-center rounded-md border border-nrl-border bg-nrl-panel px-2.5 text-[10px] text-nrl-text">{competitionLoading ? "Loading" : activeYear || "Latest"}</div>
-            </div>
-          </div>
-        ) : null}
+
 
         <div className={competitionLoading ? "pointer-events-none opacity-45 transition-opacity" : "transition-opacity"}>
         {!hasEntries && !competitionLoading ? (

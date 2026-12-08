@@ -1,5 +1,9 @@
 "use client";
 
+import { statAbbreviation } from "@/lib/data/stat-abbreviations";
+import "./player-stats-page.css";
+
+import { StatsFilterBar } from "@/components/filters/stats-filter-bar";
 import { DataState } from "@/components/site/ui";
 import { useStatsNavigation } from "@/components/site/use-stats-navigation";
 
@@ -15,7 +19,7 @@ import {
 import { FilterBar } from "@/components/filters/filter-bar";
 import { TeamSelectors } from "@/components/filters/team-selectors";
 import { Select } from "@/components/ui/select";
-import { PillRadio } from "@/components/ui/pill-radio";
+import { SeasonSelect } from "@/components/filters/season-select";
 import { SummaryPanel } from "@/components/summary/summary-panel";
 import { ChartPanelGrid } from "@/components/charts/chart-panel-grid";
 import { ScatterCorrelation } from "@/components/charts/scatter-correlation";
@@ -211,7 +215,6 @@ export function TeamComparison({
     direction: TeamStatsTableSortDirection;
   }>(urlSort);
   const [teamStatsTableValueMode, setTeamStatsTableValueMode] = useState<TeamStatsTableValueMode>("Average");
-  const [teamStatsTableFiltersOpen, setTeamStatsTableFiltersOpen] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [loading, setLoading] = useState(
     initialData.length === 0 && initialYears.length > 0
@@ -830,7 +833,7 @@ export function TeamComparison({
   );
 
   return (
-    <div className="space-y-4">
+    <div className="team-stats-page space-y-4">
       <div className="flex items-end gap-3">
         <CompetitionToggle
           value={competition}
@@ -839,7 +842,7 @@ export function TeamComparison({
           showInternational
           showOrigin
           hideLabel
-          fullWidth
+          className="stats-competition"
           logoOverrides={{
             cup: ["/images/competitions/nsw-cup.png"],
             origin: ["/images/competitions/origin-transparent.png"],
@@ -852,74 +855,21 @@ export function TeamComparison({
       ) : null}
       {loadError ? <DataState onRetry={() => void loadAllUnlockedYears()}>Team stats could not load.</DataState> : null}
       {TEAM_STATS_TABLE_ENABLED && !comparisonMode && (
-        <section className="overflow-hidden rounded-2xl border border-nrl-border/90 bg-nrl-panel shadow-[0_18px_42px_rgba(0,0,0,0.18)]">
-          <div className="flex min-h-[44px] items-center justify-between gap-3 border-b border-nrl-border/70 bg-nrl-panel-2 px-5 py-1.5">
-            <div className="flex min-w-0 flex-1 flex-wrap items-end gap-3">
-              <PillRadio
-                options={["Average", "Total"]}
-                value={teamStatsTableValueMode}
-                onChange={(value) => setTeamStatsTableValueMode(value as TeamStatsTableValueMode)}
+        <>
+          <StatsFilterBar primary={<><SeasonSelect value={teamStatsTableYears} options={activeAvailableYears} onChange={(values) => void handleTeamStatsTableYearsChange(values)} />
+<Select label="Team" value={teamStatsTableTeam} options={teamStatsTableTeamOptions} onChange={setTeamStatsTableTeam} />
+<Select label="Values" value={teamStatsTableValueMode} options={["Average", "Total"]} onChange={(value) => setTeamStatsTableValueMode(value as TeamStatsTableValueMode)} /></>} summary={[teamStatsTableGroupBy !== "Team" && teamStatsTableGroupBy]} onReset={() => { setTeamStatsTableTeam("All Teams"); setTeamStatsTableGroupBy("Team"); setTeamStatsTableValueMode("Average"); }}>
+<Select
+                label="Group"
+                value={teamStatsTableGroupBy}
+                options={[...TEAM_STATS_TABLE_GROUP_OPTIONS]}
+                onChange={(value) => {
+                  setTeamStatsTableGroupBy(value as TeamStatsTableGroupBy);
+                  if (syncUrl && teamStatsTableSort.column === "year" && value !== "Year + Team") navigateStats({ sort: "team", dir: "asc" });
+                }}
               />
-              <div className="w-36 shrink-0">
-                <Select
-                  label="Group"
-                  value={teamStatsTableGroupBy}
-                  options={[...TEAM_STATS_TABLE_GROUP_OPTIONS]}
-                  onChange={(value) => {
-                    setTeamStatsTableGroupBy(value as TeamStatsTableGroupBy);
-                    if (syncUrl && teamStatsTableSort.column === "year" && value !== "Year + Team") navigateStats({ sort: "team", dir: "asc" });
-                  }}
-                />
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setTeamStatsTableFiltersOpen((open) => !open)}
-              className={`relative inline-grid h-9 w-9 shrink-0 place-items-center rounded-full border transition-colors ${
-                teamStatsTableFiltersOpen ||
-                teamStatsTableTeam !== "All Teams" ||
-                teamStatsTableYears.length !== initialYears.length ||
-                teamStatsTableYears.some((year, index) => year !== initialYears[index])
-                  ? "border-nrl-accent/60 bg-nrl-accent/10 text-nrl-accent"
-                  : "border-nrl-border bg-nrl-panel text-nrl-muted hover:border-nrl-accent hover:text-nrl-accent"
-              }`}
-              aria-expanded={teamStatsTableFiltersOpen}
-              aria-label="Filters"
-            >
-              <span className="flex flex-col gap-0.5" aria-hidden="true">
-                <span className="block h-0.5 w-5 rounded-full bg-current" />
-                <span className="block h-0.5 w-5 rounded-full bg-current" />
-                <span className="block h-0.5 w-5 rounded-full bg-current" />
-              </span>
-            </button>
-          </div>
-          {teamStatsTableFiltersOpen ? (
-            <div className="grid gap-3 border-b border-nrl-border bg-nrl-accent/10 px-3 py-3 md:grid-cols-[minmax(220px,320px)_150px]">
-              <FilterBar
-                years={activeAvailableYears}
-                selectedYears={teamStatsTableYears}
-                onYearsChange={handleTeamStatsTableYearsChange}
-                finalsMode="Yes"
-                onFinalsModeChange={() => {}}
-                minutesThreshold={0}
-                onMinutesThresholdChange={() => {}}
-                minutesMode="All"
-                onMinutesModeChange={() => {}}
-                showPosition={false}
-                showMinutes={false}
-                showPresets={false}
-                showFinals={false}
-                embedded
-                showYear
-              />
-              <Select
-                label="Team"
-                value={teamStatsTableTeam}
-                options={teamStatsTableTeamOptions}
-                onChange={setTeamStatsTableTeam}
-              />
-            </div>
-          ) : null}
+</StatsFilterBar>
+        <section className="team-stats-table overflow-hidden rounded-xl border border-nrl-border bg-nrl-panel shadow-[0_18px_42px_rgba(0,0,0,0.18)]">
           <div className="relative h-[396px] overflow-auto pb-3">
             {sortedTeamStatsTableRows.length === 0 ? (
               <div className="pointer-events-none absolute left-0 right-0 top-12 z-[7] flex h-24 items-center justify-center px-4 text-center text-sm font-black text-nrl-accent sm:top-14">
@@ -929,16 +879,12 @@ export function TeamComparison({
             <table className="min-w-[2200px] border-collapse text-left text-xs sm:min-w-[2400px]">
               <thead>
                 <tr>
-                  <th
-                    aria-label="Team logo"
-                    className="sticky left-0 top-0 z-[5] w-28 min-w-28 max-w-28 border-b border-r border-nrl-border/70 bg-nrl-panel px-1.5 py-1.5 sm:px-2 sm:py-2"
-                  />
                   {teamStatsTableBaseColumns.map((column) => {
                     const active = teamStatsTableSort.column === column.key;
                     return (
                       <th
                         key={column.key}
-                        className={`sticky top-0 border-b border-nrl-border/70 bg-nrl-panel px-2 py-1.5 text-[9px] font-black uppercase tracking-[0.14em] last:border-r-0 sm:px-2.5 sm:tracking-[0.16em] ${active ? "z-[6] bg-nrl-panel-2 text-nrl-accent shadow-[-10px_0_18px_rgba(0,0,0,0.26)] sm:right-0" : "z-[2] text-nrl-text"} ${column.key === "year" ? "w-20 min-w-20 max-w-20 sm:w-[5.5rem] sm:min-w-[5.5rem] sm:max-w-[5.5rem]" : ""} ${column.key === "team" ? "w-44 min-w-44 max-w-44 sm:w-[12.5rem] sm:min-w-[12.5rem] sm:max-w-[12.5rem]" : ""} ${column.align === "right" ? "text-right" : column.align === "center" ? "text-center" : "text-left"}`}
+                        className={`sticky top-0 border-b border-r border-nrl-border bg-nrl-inset h-[46px] px-[14px] py-0 font-[family-name:var(--font-table-mono)] text-[9px] font-medium uppercase leading-none tracking-[0.07em] last:border-r-0 sm:px-2.5 sm:tracking-[0.07em] ${active ? "z-[6] bg-nrl-inset text-nrl-accent shadow-[-10px_0_18px_rgba(0,0,0,0.26)]" : "z-[2] text-nrl-text"} ${column.key === "year" ? "w-20 min-w-20 max-w-20 sm:w-[5.5rem] sm:min-w-[5.5rem] sm:max-w-[5.5rem]" : ""} ${column.key === "team" ? "team-stats-identity left-0 !z-[8]" : ""} ${column.key === "games" ? "w-16 min-w-16 max-w-16 sm:w-[5rem] sm:min-w-[5rem] sm:max-w-[5rem]" : ""} ${column.align === "right" ? "text-right" : column.align === "center" ? "text-center" : "text-left"}`}
                       >
                         <button
                           type="button"
@@ -947,7 +893,7 @@ export function TeamComparison({
                           title={`Sort by ${column.label}`}
                         >
                           <span>{column.label}</span>
-                          {active ? <span>{teamStatsTableSort.direction === "asc" ? "↑" : "↓"}</span> : null}
+                          <span aria-hidden="true" className={active ? "text-nrl-accent" : "text-nrl-muted/70"}>{active ? (teamStatsTableSort.direction === "asc" ? "↑" : "↓") : "↕"}</span>
                         </button>
                       </th>
                     );
@@ -958,16 +904,17 @@ export function TeamComparison({
                     return (
                       <th
                         key={stat}
-                        className={`sticky top-0 border-b border-nrl-border/70 bg-nrl-panel px-2 py-1.5 text-center text-[9px] font-black uppercase tracking-[0.14em] last:border-r-0 sm:px-2.5 sm:tracking-[0.16em] ${active ? "z-[6] bg-nrl-panel-2 text-nrl-accent shadow-[-10px_0_18px_rgba(0,0,0,0.26)] sm:right-0" : "z-[2] text-nrl-text"}`}
+                        className={`sticky top-0 border-b border-r border-nrl-border bg-nrl-inset px-3 py-3 text-center text-[10px] font-black uppercase tracking-[0.16em] last:border-r-0 sm:px-4 sm:text-[11px] ${active ? "z-[6] bg-nrl-inset text-nrl-accent shadow-[-10px_0_18px_rgba(0,0,0,0.26)]" : "z-[2] text-nrl-text"}`}
                       >
                         <button
                           type="button"
                           onClick={() => toggleTeamStatsTableSort(key)}
                           className="inline-flex w-full cursor-pointer items-center justify-center gap-1 whitespace-nowrap hover:text-nrl-accent"
-                          title={`Sort by ${stat}`}
+                          title={`${stat} — sort`}
+                          aria-label={`Sort by ${stat}`}
                         >
-                          <span>{stat}</span>
-                          {active ? <span>{teamStatsTableSort.direction === "asc" ? "↑" : "↓"}</span> : null}
+                          <span>{statAbbreviation(stat)}</span>
+                          <span aria-hidden="true" className={active ? "text-nrl-accent" : "text-nrl-muted/70"}>{active ? (teamStatsTableSort.direction === "asc" ? "↑" : "↓") : "↕"}</span>
                         </button>
                       </th>
                     );
@@ -977,42 +924,26 @@ export function TeamComparison({
               <tbody>
                 {sortedTeamStatsTableRows.length === 0 ? (
                   <tr>
-                    <td colSpan={teamStatsTableBaseColumns.length + TEAM_STATS_TABLE_COLUMNS.length + 1} className="h-24 px-3 py-6"><DataState loading={loading} onRetry={() => void loadAllUnlockedYears()}>{loading ? "Loading team stats…" : "No team stats match these filters. Try another season or team."}</DataState></td>
+                    <td colSpan={teamStatsTableBaseColumns.length + TEAM_STATS_TABLE_COLUMNS.length} className="h-24 px-3 py-6"><DataState loading={loading} onRetry={() => void loadAllUnlockedYears()}>{loading ? "Loading team stats…" : "No team stats match these filters. Try another season or team."}</DataState></td>
                   </tr>
                 ) : (
-                  sortedTeamStatsTableRows.map((row, index) => (
-                    <tr key={row.key} className="h-16 border-b border-nrl-border/70 transition-colors hover:bg-nrl-panel-2/60 sm:h-[4.5rem]">
-                      <td className="sticky left-0 z-[3] w-28 min-w-28 max-w-28 border-r border-nrl-border/70 bg-nrl-panel px-1.5 py-1 sm:px-2">
-                        <div className="flex h-[3.75rem] items-center gap-1.5 sm:h-[4.25rem]">
-                          <div className="w-5 text-center text-xs font-black text-nrl-text sm:w-6 sm:text-sm">
-                            {index + 1}
-                          </div>
-                          <div className="grid h-9 w-9 place-items-center overflow-hidden rounded-full border border-nrl-border bg-nrl-panel-2 sm:h-10 sm:w-10">
+                  sortedTeamStatsTableRows.map((row) => (
+                    <tr key={row.key} className="border-b border-nrl-border/70 transition-colors hover:bg-nrl-panel-2/60">
+                      {teamStatsTableGroupBy === "Year + Team" ? (
+                        <td className={`text-center tabular-nums ${teamStatsTableSort.column === "year" ? "bg-nrl-panel-2 text-nrl-accent" : "text-[#cfd6e8]"}`}>{row.year ?? "-"}</td>
+                      ) : null}
+                      <td className="team-stats-identity sticky left-0 z-[3] border-r border-nrl-border bg-nrl-panel">
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <div className="grid h-7 w-7 shrink-0 place-items-center overflow-hidden rounded-full border border-nrl-border bg-nrl-panel-2">
                             {row.logoUrl ? (
                               // eslint-disable-next-line @next/next/no-img-element
-                              <img
-                                src={row.logoUrl}
-                                alt=""
-                                className="h-7 w-7 object-contain sm:h-8 sm:w-8"
-                                loading="lazy"
-                              />
-                            ) : (
-                              <span className="text-[10px] font-black uppercase text-nrl-text">
-                                {row.team.slice(0, 2)}
-                              </span>
-                            )}
+                              <img src={row.logoUrl} alt="" className="h-6 w-6 object-contain" loading="lazy" />
+                            ) : <span className="text-[9px] font-bold">{row.team.slice(0, 2)}</span>}
                           </div>
+                          <span className="min-w-0 truncate font-[family-name:var(--font-table-sans)] text-xs font-bold leading-none text-nrl-text" title={row.team}>{row.team}</span>
                         </div>
                       </td>
-                      {teamStatsTableGroupBy === "Year + Team" ? (
-                        <td className={`w-20 min-w-20 max-w-20 px-2 py-1.5 text-center text-xs font-black whitespace-nowrap sm:w-[5.5rem] sm:min-w-[5.5rem] sm:max-w-[5.5rem] sm:px-2.5 sm:text-[13px] ${teamStatsTableSort.column === "year" ? "z-[4] bg-nrl-panel-2 text-nrl-accent shadow-[-10px_0_18px_rgba(0,0,0,0.22)] sm:sticky sm:right-0" : "text-[#cfd6e8]"}`}>
-                          {row.year ?? "-"}
-                        </td>
-                      ) : null}
-                      <td className={`w-44 min-w-44 max-w-44 px-2 py-1.5 text-sm font-black sm:w-[12.5rem] sm:min-w-[12.5rem] sm:max-w-[12.5rem] sm:px-2.5 ${teamStatsTableSort.column === "team" ? "z-[4] bg-nrl-panel-2 text-nrl-accent shadow-[-10px_0_18px_rgba(0,0,0,0.22)] sm:sticky sm:right-0" : "bg-nrl-panel text-nrl-text"}`}>
-                        <span className="block min-w-0 truncate" title={row.team}>{row.team}</span>
-                      </td>
-                      <td className={`px-2 py-1.5 text-center text-xs font-black whitespace-nowrap sm:px-2.5 sm:text-[13px] ${teamStatsTableSort.column === "games" ? "z-[4] bg-nrl-panel-2 text-nrl-accent shadow-[-10px_0_18px_rgba(0,0,0,0.22)] sm:sticky sm:right-0" : "text-[#cfd6e8]"}`}>
+                      <td className={`w-16 min-w-16 max-w-16 sm:w-[5rem] sm:min-w-[5rem] sm:max-w-[5rem] px-3 py-2 border-r border-nrl-border/60 text-right font-[family-name:var(--font-table-mono)] text-[12px] font-medium leading-none tabular-nums whitespace-nowrap sm:px-4 ${teamStatsTableSort.column === "games" ? "z-[4] bg-nrl-panel-2 text-nrl-accent shadow-[-10px_0_18px_rgba(0,0,0,0.22)]" : "text-[#cfd6e8]"}`}>
                         {row.games}
                       </td>
                       {TEAM_STATS_TABLE_COLUMNS.map((stat) => {
@@ -1020,7 +951,7 @@ export function TeamComparison({
                         return (
                           <td
                             key={`${row.key}-${stat}`}
-                            className={`px-2 py-1.5 text-center text-xs font-bold whitespace-nowrap last:border-r-0 sm:px-2.5 sm:text-[13px] ${active ? "z-[4] bg-nrl-panel-2 text-nrl-accent shadow-[-10px_0_18px_rgba(0,0,0,0.22)] sm:sticky sm:right-0" : "text-[#cfd6e8]"}`}
+                            className={`px-3 py-2 border-r border-nrl-border/60 text-right font-[family-name:var(--font-table-mono)] text-[12px] font-medium leading-none tabular-nums whitespace-nowrap last:border-r-0 sm:px-4 ${active ? "z-[4] bg-nrl-panel-2 text-nrl-accent shadow-[-10px_0_18px_rgba(0,0,0,0.22)]" : "text-[#cfd6e8]"}`}
                           >
                             {formatTableNumber(
                               teamStatsTableValueMode === "Total" ? row.totals[stat] ?? null : row.averages[stat] ?? null
@@ -1035,53 +966,10 @@ export function TeamComparison({
             </table>
           </div>
         </section>
+        </>
       )}
       {comparisonMode ? <>
-      <div className="rounded-md border border-nrl-border bg-nrl-panel p-3">
-        <div className="flex items-center justify-between gap-3">
-          <div className="text-xs font-bold uppercase tracking-wide text-nrl-accent">Team Comparison</div>
-          <button
-            type="button"
-            onClick={() => setComparisonFiltersOpen((open) => !open)}
-            className={`relative inline-grid h-9 w-9 shrink-0 place-items-center rounded-full border transition-colors ${
-              comparisonFiltersOpen ||
-              finalsMode !== "Yes" ||
-              minMinutes !== 0 ||
-              minutesMode !== "All" ||
-              selectedYears.length !== initialYears.length ||
-              selectedYears.some((year, index) => year !== initialYears[index])
-                ? "border-nrl-accent/60 bg-nrl-accent/10 text-nrl-accent"
-                : "border-nrl-border bg-nrl-panel-2 text-nrl-muted hover:border-nrl-accent hover:text-nrl-accent"
-            }`}
-            aria-expanded={comparisonFiltersOpen}
-            aria-label="Filters"
-          >
-            <span className="flex flex-col gap-0.5" aria-hidden="true">
-              <span className="block h-0.5 w-5 rounded-full bg-current" />
-              <span className="block h-0.5 w-5 rounded-full bg-current" />
-              <span className="block h-0.5 w-5 rounded-full bg-current" />
-            </span>
-          </button>
-        </div>
-        {comparisonFiltersOpen ? (
-          <div className="mt-3 border-t border-nrl-border pt-3">
-            <FilterBar
-              years={activeAvailableYears}
-              selectedYears={selectedYears}
-              onYearsChange={handleYearsChange}
-              finalsMode={finalsMode}
-              onFinalsModeChange={setFinalsMode}
-              minutesThreshold={minMinutes}
-              onMinutesThresholdChange={setMinMinutes}
-              minutesMode={minutesMode}
-              onMinutesModeChange={setMinutesMode}
-              showPosition={false}
-              showMinutes={false}
-            />
-          </div>
-        ) : null}
-        <div className="mt-3">
-          <TeamSelectors
+      <TeamSelectors
             teamList={teamList}
             team1={effectiveT1}
             onTeam1Change={setTeam1}
@@ -1096,9 +984,19 @@ export function TeamComparison({
             onStat1Change={setStat1}
             stat2={stat2}
             onStat2Change={setStat2}
-          />
-        </div>
-      </div>
+          filters={<FilterBar
+              years={activeAvailableYears}
+              selectedYears={selectedYears}
+              onYearsChange={handleYearsChange}
+              finalsMode={finalsMode}
+              onFinalsModeChange={setFinalsMode}
+              minutesThreshold={minMinutes}
+              onMinutesThresholdChange={setMinMinutes}
+              minutesMode={minutesMode}
+              onMinutesModeChange={setMinutesMode}
+              showPosition={false}
+              showMinutes={false}
+            />} filtersOpen={comparisonFiltersOpen} onFiltersOpenChange={setComparisonFiltersOpen} summary={[selectedYears.join(", "), finalsMode !== "Yes" && finalsMode]} />
       {loading && (
         <div className="flex justify-center py-6 md:py-8">
           <span

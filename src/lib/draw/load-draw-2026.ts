@@ -34,13 +34,13 @@ function roundLabel(round: number): string {
   return `Round ${round}`
 }
 
-async function fetchScrapedFixtureRows(): Promise<Draw2026Row[]> {
+async function fetchScrapedFixtureRows(year: number): Promise<Draw2026Row[]> {
   const nrlSupabase = createServerSupabaseClient("nrl")
   const { data, error } = await nrlSupabase
     .from("fixtures")
     .select("round,round_number,kickoff_utc,match_url,home_team,away_team")
-    .gte("match_date", "2026-01-01")
-    .lt("match_date", "2027-01-01")
+    .gte("match_date", `${year}-01-01`)
+    .lt("match_date", `${year + 1}-01-01`)
     .order("kickoff_utc", { ascending: true })
     .limit(PAGE_SIZE)
 
@@ -101,9 +101,9 @@ async function fetchTeamLogosFromSupabase(): Promise<Record<string, string>> {
   return Object.fromEntries(logos)
 }
 
-async function loadDraw2026DataUncached(): Promise<Draw2026Data> {
+async function loadDraw2026DataUncached(year = 2026): Promise<Draw2026Data> {
   const [rows, teamLogos] = await Promise.all([
-    fetchScrapedFixtureRows(),
+    fetchScrapedFixtureRows(year),
     Promise.race([
       fetchTeamLogosFromSupabase().catch((error) => {
         console.warn("Unable to load team logos for draw data.", error)
@@ -130,10 +130,24 @@ const loadDraw2026DataCached = unstable_cache(
   { revalidate: 3600 }
 )
 
-export async function loadDraw2026Data(): Promise<Draw2026Data> {
+/** Loads the scraped `nrl.fixtures` draw for a season (2026 by default). */
+export async function loadDraw2026Data(year = 2026): Promise<Draw2026Data> {
   if (process.env.NODE_ENV !== "production") {
-    return loadDraw2026DataUncached()
+    return loadDraw2026DataUncached(year)
   }
 
-  return loadDraw2026DataCached()
+  return loadDraw2026DataCached(year)
+}
+
+/** The draw for the season fantasy is planning around: this year's if games remain, otherwise next year's. */
+export async function loadUpcomingDrawData(now = new Date()): Promise<Draw2026Data> {
+  const currentYear = now.getFullYear()
+  let fallback: Draw2026Data | null = null
+  for (const year of [currentYear, currentYear + 1]) {
+    const draw = await loadDraw2026Data(year).catch(() => null)
+    if (!draw) continue
+    fallback ??= draw
+    if (draw.rows.some((row) => Date.parse(row.kickoff) > now.getTime())) return draw
+  }
+  return fallback ?? { rows: [], teamLogos: {} }
 }

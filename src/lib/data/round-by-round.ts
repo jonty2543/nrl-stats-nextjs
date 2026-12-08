@@ -17,7 +17,7 @@ const normalise = (value: string | null) => (value ?? "").toLowerCase().replace(
 export function buildRoundByRound(rows: RoundRow[], entity: "Players" | "Teams", selected: string, stat: RoundStat, against: boolean) {
   const field = ROUND_BY_ROUND_STATS[stat];
   return rows.filter((row) => entity === "Players" ? (row as PlayerStat).Name === selected : row.Team === selected)
-    .sort((a, b) => Number(a.Round) - Number(b.Round))
+    .sort((a, b) => Number(a.Year) - Number(b.Year) || Number(a.Round) - Number(b.Round))
     .map((row) => {
       let sources: RoundRow[] = [row];
       if (against) {
@@ -29,9 +29,26 @@ export function buildRoundByRound(rows: RoundRow[], entity: "Players" | "Teams",
       }
       const values = sources.map((source) => source[field]).filter((value): value is number => typeof value === "number" && Number.isFinite(value));
       return {
+        year: String(row.Year), team: row.Team,
         round: Number(row.Round), label: row.Round_Label || `Round ${row.Round}`, opponent: row.Opponent,
         value: values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null,
         sample: values.length,
       };
     });
+}
+
+export function gameTrend(points: { year: string; value: number | null }[], window: number) {
+  const values = points.flatMap((point) => point.value === null ? [] : [point.value]);
+  const average = values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0;
+  const deviation = values.length ? Math.sqrt(values.reduce((sum, value) => sum + (value - average) ** 2, 0) / values.length) : 0;
+  let season = "";
+  let sample: number[] = [];
+  const rolling = points.map((point) => {
+    if (point.year !== season) { season = point.year; sample = []; }
+    if (point.value === null) return null;
+    sample.push(point.value);
+    if (sample.length > window) sample.shift();
+    return sample.length === window ? sample.reduce((sum, value) => sum + value, 0) / window : null;
+  });
+  return { average, volatility: average ? deviation / Math.abs(average) * 100 : null, rolling, games: values.length };
 }

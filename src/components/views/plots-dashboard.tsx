@@ -1,6 +1,8 @@
 "use client";
 
-import { DataState } from "@/components/site/ui";
+import "./plots-page.css";
+
+import { DataState, PageHeader } from "@/components/site/ui";
 import { useStatsNavigation } from "@/components/site/use-stats-navigation";
 
 import { useEffectEvent, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -19,12 +21,14 @@ import { buildHalvesPairingPoints, buildPlayerAttackComparisonPoints, buildPlaye
 import { buildTeamPostMatchStatPoints, buildXPointsPlotPoints, type PostMatchTeamMetricWithRdr, type TeamPostMatchStatPoint } from "@/lib/data/post-match-team-metrics";
 import type { QuadrantLabels, TeamQuadrantPoint } from "@/components/charts/defence-scatter";
 import { MatchupHeatmap } from "@/components/charts/matchup-heatmap";
+import { PlaystyleDashboard } from "@/components/views/playstyle-dashboard";
+import { StatsFilterBar } from "@/components/filters/stats-filter-bar";
 import { RoundByRound } from "@/components/charts/round-by-round";
 import { HalvesPairingBars } from "@/components/charts/halves-pairing-bars";
 import { BillingPageLink } from "@/components/billing/billing-page-link";
 import { CompetitionToggle } from "@/components/ui/competition-toggle";
-import { PillRadio } from "@/components/ui/pill-radio";
 import { Select } from "@/components/ui/select";
+import { SeasonSelect } from "@/components/filters/season-select";
 import { FINALS_MAP } from "@/lib/data/constants";
 import { isUsablePlayerImageUrl, normalisePlayerImageUrl } from "@/lib/data/player-images";
 
@@ -75,25 +79,7 @@ function comparisonQuadrants(xStat: string, yStat: string, suffix = "", xHigherO
 }
 
 function GameWindowButtons({ value, onChange, disabled = false }: { value: PlayerGameWindow; onChange: (value: PlayerGameWindow) => void; disabled?: boolean }) {
-  return (
-    <div className={`flex shrink-0 flex-col gap-0.5 ${disabled ? "opacity-50" : ""}`} aria-disabled={disabled}>
-      <span className="text-[8px] font-semibold uppercase tracking-wide text-nrl-muted">Sample</span>
-      <div className="flex h-8 rounded-md border border-nrl-border bg-nrl-panel-2 p-0.5" aria-label="Qualifying game window">
-        {([{ label: "All", value: null }, { label: "L3", value: 3 }, { label: "L5", value: 5 }, { label: "L10", value: 10 }] as const).map((option) => (
-          <button
-            key={option.label}
-            type="button"
-            disabled={disabled}
-            aria-pressed={value === option.value}
-            onClick={() => onChange(option.value)}
-            className={`rounded px-2 py-1 text-[9px] font-black uppercase tracking-wide transition-colors disabled:cursor-not-allowed ${value === option.value ? "bg-transparent text-nrl-accent shadow-[inset_0_0_0_1px_var(--color-nrl-accent)]" : "text-nrl-muted hover:text-nrl-text"}`}
-          >
-            {option.label}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
+  return <Select label="Sample" compact value={value == null ? "all" : String(value)} options={[{ value: "all", label: "All games" }, { value: "3", label: "Last 3" }, { value: "5", label: "Last 5" }, { value: "10", label: "Last 10" }]} onChange={(next) => onChange(next === "all" ? null : Number(next) as PlayerGameWindow)} disabled={disabled} />;
 }
 
 function MinimumGamesFilter({ value, onChange, disabled = false }: { value: number; onChange: (value: number) => void; disabled?: boolean }) {
@@ -131,7 +117,7 @@ function withGameWindow(label: string, gameWindow: PlayerGameWindow): string {
 
 function PlotSummary({ title, children }: { title: string; children?: ReactNode }) {
   return (
-    <div className="flex items-center justify-between gap-3 border-b border-nrl-border px-4 py-3 sm:px-5">
+    <div className="plots-chart-heading">
       <div className="min-w-0">
         <h2 className="text-sm font-black text-nrl-text sm:text-base">{title}</h2>
       </div>
@@ -654,7 +640,7 @@ type AttackPlot = "Stats" | "Efficiency" | "Variance" | "Form" | "Round by Round
 type DefencePlot = "Matchup heatmap" | "Efficiency heatmap" | "Contact vs line defense rating" | "Stats Conceded" | "Defensive Efficiency" | "Actual points conceded vs xPoints conceded";
 type EfficiencyView = "Efficiency" | "Volume axis";
 type TeamOtherPlot = "For vs Against" | "Team Share by Position" | "Ruck Dominance Rating";
-type PlayerAttackPlot = "Stats" | "Efficiency" | "Variance" | "Team Proportion" | "Player vs Team" | "Form" | "Round by Round";
+type PlayerAttackPlot = "Playstyle" | "Stats" | "Efficiency" | "Variance" | "Team Proportion" | "Player vs Team" | "Form" | "Round by Round";
 type PlayerSection = "Attack" | "Defense" | "Other";
 type OptionalPlayerComparisonStat = PlayerAttackComparisonStat | "None";
 type OptionalPlayerEfficiencyOutputMetric = PlayerEfficiencyOutputMetric | "None";
@@ -662,6 +648,7 @@ type OptionalTeamAttackComparisonStat = TeamAttackComparisonStat | "None";
 type OptionalTeamDefenceComparisonStat = TeamDefenceConcededStat | "None";
 type FormWindow = 1 | 3 | 5;
 type PlotViewId =
+  | "player_playstyle"
   | "player_round_by_round"
   | "team_round_by_round"
   | "player_attack_stats"
@@ -689,86 +676,10 @@ type PlotViewId =
   | "team_context_position_share"
   | "team_context_ruck";
 
-const PLOT_VIEW_SUMMARIES: Record<PlotViewId, string> = {
-  player_round_by_round: "Player output or opposing position output each round",
-  team_round_by_round: "Team output for or against each round",
-  player_attack_stats: "Compare player stats",
-  player_attack_efficiency: "Output per action",
-  player_attack_share: "Share of team output",
-  player_attack_vs_team: "Player stats against their team's stats",
-  player_variance: "Game-to-game consistency",
-  player_form: "Recent form vs prior form",
-  player_defense_tackles: "Tackle volume vs efficiency",
-  player_combinations_halves: "Stats share between halves",
-  team_attack_stats: "Compare team stats",
-  team_attack_efficiency: "Output per action",
-  team_variance: "Game-to-game consistency",
-  team_attack_xpoints: "Actual points vs expected points",
-  team_form: "Recent form vs prior form",
-  team_attack_heatmap: "Team output by position",
-  team_attack_efficiency_heatmap: "Team output per action by position",
-  team_defense_heatmap: "Opposition output allowed by position",
-  team_defense_efficiency_heatmap: "Opposition output per action allowed by position",
-  team_defense_stats: "Stats against a team",
-  team_defense_efficiency: "Conceded per action faced",
-  team_defense_contact: "Contact vs line defence",
-  team_defense_xpoints: "Actual vs expected points conceded",
-  team_context_for_against: "Team output for and against",
-  team_context_position_share: "Percentage of a stat by position",
-  team_context_ruck: "Ruck performance by team",
-};
+
 
 const HALVES_PAIRING_SORT_OPTIONS = ["Ascending · most different", "Descending · closest to 50/50"] as const;
 type HalvesPairingSortLabel = (typeof HALVES_PAIRING_SORT_OPTIONS)[number];
-
-type PlotFinderAction =
-  | { kind: "player-stats"; position: PlayerAttackPosition; primary: PlayerAttackComparisonStat; comparison: OptionalPlayerComparisonStat }
-  | { kind: "player-efficiency"; position: PlayerAttackPosition; output: PlayerEfficiencyOutputMetric; base: PlayerEfficiencyBaseMetric; volumeAxis: boolean }
-  | { kind: "player-share"; position: PlayerAttackPosition; primary: PlayerAttackComparisonStat; comparison: OptionalPlayerComparisonStat }
-  | { kind: "player-defense"; position: PlayerAttackPosition }
-  | { kind: "player-halves"; stat: PlayerAttackComparisonStat }
-  | { kind: "team-stats"; defensive: boolean; primary: TeamStatsComparisonStat; comparison: TeamStatsComparisonStat | "None" }
-  | { kind: "team-efficiency"; defensive: boolean; output: TeamAttackEfficiencyOutputStat; base: TeamAttackEfficiencyBaseStat; volumeAxis: boolean };
-
-type PlotDiscoveryOption = {
-  id: string;
-  sentence: string;
-  category: string;
-  keywords: string;
-  view: PlotViewId;
-  preset?: string;
-  locked?: boolean;
-  action?: PlotFinderAction;
-};
-
-const PLOT_DISCOVERY_OPTIONS: PlotDiscoveryOption[] = [
-  { id: "player-round-by-round", sentence: "How does a player's output change each round?", category: "Player stats", keywords: "round by round player season games for against", view: "player_round_by_round" },
-  { id: "team-round-by-round", sentence: "How does a team's output change each round?", category: "Team stats", keywords: "round by round team season games for against conceded", view: "team_round_by_round" },
-  { id: "team-matchup-heatmap", sentence: "Which teams allow the most output to each position?", category: "Team Defense", keywords: "matchup heatmap opposition position allowed conceded", view: "team_defense_heatmap" },
-  { id: "team-attack-heatmap", sentence: "Which positions drive each team’s output?", category: "Team stats", keywords: "attack heatmap team position output", view: "team_attack_heatmap" },
-  { id: "team-efficiency-heatmap", sentence: "Which positions are most efficient for each team?", category: "Team stats", keywords: "team efficiency heatmap position output per runs receipts passes kicks", view: "team_attack_efficiency_heatmap" },
-  { id: "player-metres", sentence: "Who gains the most run metres?", category: "Player stats", keywords: "player running carries fullback winger centre", view: "player_attack_stats", preset: "player_metres" },
-  { id: "player-efficiency", sentence: "Which players combine run volume and efficiency?", category: "Player stats", keywords: "player metres per run output middle forward", view: "player_attack_efficiency", preset: "player_efficiency" },
-  { id: "player-team-role", sentence: "Who contributes the largest share of their team's output?", category: "Player stats", keywords: "player team role proportion share receipts runs metres", view: "player_attack_share", preset: "player_team_role" },
-  { id: "player-vs-team", sentence: "How does a player's output compare with their team in the same matches?", category: "Player stats", keywords: "player versus vs team same matches average", view: "player_attack_vs_team" },
-  { id: "player-variance", sentence: "Which players are most consistent from match to match?", category: "Players · Variance", keywords: "player variance consistency standard deviation reliable", view: "player_variance" },
-  { id: "player-form", sentence: "Whose recent form has improved most?", category: "Players · Form", keywords: "player form recent l3 l5 improvement prior", view: "player_form" },
-  { id: "player-defence", sentence: "Who tackles most effectively?", category: "Player stats", keywords: "player defence defense tackles tackle efficiency middles", view: "player_defense_tackles", preset: "player_defence" },
-  { id: "player-halves", sentence: "How do each team's halves split kicking metres?", category: "Players · Combinations", keywords: "halfback five eighth halves pairing kicks contribution", view: "player_combinations_halves", preset: "player_halves" },
-  { id: "team-metres", sentence: "Which teams gain the most run metres?", category: "Team stats", keywords: "team attack running carries", view: "team_attack_stats", preset: "team_metres" },
-  { id: "team-efficiency", sentence: "Which attacks combine run volume and efficiency?", category: "Team stats", keywords: "team metres per run output", view: "team_attack_efficiency", preset: "team_efficiency" },
-  { id: "team-variance", sentence: "Which teams are most consistent from match to match?", category: "Teams · Variance", keywords: "team variance consistency standard deviation reliable", view: "team_variance" },
-  { id: "team-form", sentence: "Which teams' recent form has improved most?", category: "Teams · Form", keywords: "team form recent l3 l5 improvement prior", view: "team_form" },
-  { id: "team-xpoints", sentence: "Which teams score more points than expected?", category: "Team stats", keywords: "team attack actual expected xpoints overperform", view: "team_attack_xpoints", locked: true },
-  { id: "team-defence", sentence: "Which defenses concede the fewest points?", category: "Team stats", keywords: "team defence defense points allowed", view: "team_defense_stats", preset: "team_defence" },
-  { id: "team-defence-efficiency", sentence: "Which defenses limit attacking output most efficiently?", category: "Team stats", keywords: "team defence defense opponent runs metres volume", view: "team_defense_efficiency" },
-  { id: "team-contact", sentence: "Which teams combine strong contact and line defense ratings?", category: "Team stats", keywords: "team defence tackle breaks offloads line rating", view: "team_defense_contact", locked: true },
-  { id: "team-xpoints-against", sentence: "Which teams concede fewer points than expected?", category: "Team stats", keywords: "team defence actual expected xpoints against overperform", view: "team_defense_xpoints", locked: true },
-  { id: "team-for-against", sentence: "Which teams score most and concede least?", category: "Teams · Team context", keywords: "team points for against attack defence balance", view: "team_context_for_against", preset: "team_for_against" },
-  { id: "team-position-share", sentence: "Which starting positions drive each team's runs?", category: "Teams · Team context", keywords: "team player position share fullback winger centres halves edges middles", view: "team_context_position_share", preset: "team_position_share" },
-  { id: "team-ruck", sentence: "Which teams dominate the ruck?", category: "Teams · Team context", keywords: "team ruck dominance rating play the ball ptb", view: "team_context_ruck", locked: true },
-];
-const POPULAR_PLOT_DISCOVERY_IDS = ["player-metres", "team-metres", "team-defence", "team-for-against", "player-efficiency"];
 
 type ProModelPlotId = "expected-points" | "expected-points-conceded" | "attacking-ruck" | "defensive-ruck" | "ruck-dominance" | "ptb-rating" | "contact-defense" | "defense-rating";
 
@@ -829,263 +740,6 @@ const PRO_MODEL_PLOTS: ProModelPlot[] = [
     category: "Defense",
   },
 ];
-
-const PLOT_SEARCH_STOP_WORDS = new Set(["a", "an", "and", "are", "do", "does", "for", "how", "i", "in", "is", "me", "of", "show", "the", "their", "to", "want", "which", "who"]);
-
-const POSITION_SEARCH_ALIASES: Array<{ position: PlayerAttackPosition; aliases: string[] }> = [
-  { position: "Fullbacks", aliases: ["fullback", "fullbacks", "number 1"] },
-  { position: "Wingers", aliases: ["wing", "winger", "wingers"] },
-  { position: "Centres", aliases: ["centre", "centres", "center", "centers"] },
-  { position: "Halves", aliases: ["half", "halves", "halfback", "five eighth", "five-eighth"] },
-  { position: "Hookers", aliases: ["hooker", "hookers", "dummy half"] },
-  { position: "Edges", aliases: ["edge", "edges", "second row", "second-row"] },
-  { position: "Middles", aliases: ["middle", "middles", "prop", "props", "lock forward"] },
-  { position: "Interchange", aliases: ["interchange", "bench", "reserve", "replacement", "number 14"] },
-];
-
-const STAT_SEARCH_ALIASES: Record<string, string[]> = {
-  Runs: ["run", "runs", "carry", "carries"],
-  Receipts: ["receipt", "receipts", "touch", "touches"],
-  Passes: ["pass", "passes"],
-  "Pass to run ratio": ["pass run ratio", "passes run ratio", "pass to run ratio", "passes to run ratio", "pass/run", "passes/run"],
-  "Run metres": ["run metre", "run metres", "running metre", "running metres", "run meter", "run meters"],
-  "Non-kick return metres": ["non kick return metre", "non kick return metres", "non-kick return metre", "non-kick return metres", "run metres excluding kick returns", "run metres minus kick returns"],
-  "Post-contact metres": ["post contact metre", "post contact metres", "post-contact metre", "post-contact metres", "pcm"],
-  "Kick return metres": ["kick return metre", "kick return metres"],
-  "Dummy half run metres": ["dummy half run metre", "dummy half run metres"],
-  Fantasy: ["fantasy", "fantasy points", "supercoach", "nrl fantasy"],
-  Points: ["point", "points", "score", "scoring"],
-  Tries: ["try", "tries"],
-  "Try assists": ["try assist", "try assists"],
-  "Line breaks": ["line break", "line breaks"],
-  "Line break assists": ["line break assist", "line break assists"],
-  Offloads: ["offload", "offloads"],
-  "Tackle breaks": ["tackle break", "tackle breaks", "broken tackle", "broken tackles"],
-  "Play the balls": ["play the ball", "play the balls", "ptb"],
-  "One on one steals": ["one on one steal", "one-on-one steal", "steals"],
-  "Dummy passes": ["dummy pass", "dummy passes"],
-  Kicks: ["kick", "kicks"],
-  "Kicking metres": ["kicking metre", "kicking metres", "kick metre", "kick metres"],
-  "Forced drop outs": ["forced drop out", "forced drop outs", "repeat set", "repeat sets"],
-  "Bomb kicks": ["bomb kick", "bomb kicks", "bombs"],
-  Grubbers: ["grubber", "grubbers"],
-  "40/20s": ["40/20", "40 20", "forty twenty"],
-  "20/40s": ["20/40", "20 40", "twenty forty"],
-  "Cross field kicks": ["cross field kick", "cross field kicks"],
-  "Kicked dead": ["kicked dead"],
-  "Tackles made": ["tackle", "tackles", "tackles made"],
-  "Missed tackles": ["missed tackle", "missed tackles"],
-  "Ineffective tackles": ["ineffective tackle", "ineffective tackles"],
-  Intercepts: ["intercept", "intercepts"],
-  "Kicks defused": ["kick defused", "kicks defused"],
-  Penalties: ["penalty", "penalties"],
-  "Ruck infringements": ["ruck infringement", "ruck infringements"],
-  "Inside 10 metres": ["inside 10", "inside ten", "inside 10 metres"],
-  Errors: ["error", "errors"],
-  "Handling errors": ["handling error", "handling errors"],
-  "One on one lost": ["one on one lost", "one-on-one lost"],
-  "On report": ["on report"],
-  "Sin bins": ["sin bin", "sin bins"],
-  "Send offs": ["send off", "send offs"],
-  Margin: ["margin", "point differential", "points differential"],
-  "Completion rate": ["completion rate", "completions", "set completion", "set completions"],
-  PTB: ["ptb", "play the ball", "play-the-ball", "ruck speed"],
-  "Attacking Ruck Rating": ["attacking ruck rating", "attacking ruck", "attack ruck", "ruck attack"],
-  "Defensive Ruck Rating": ["defensive ruck rating", "defensive ruck", "defence ruck", "ruck defence"],
-  "Ruck Dominance Rating": ["ruck dominance rating", "ruck dominance", "dominate the ruck", "dominant ruck"],
-  "PTB Rating": ["ptb rating", "play the ball rating", "play-the-ball rating", "ruck speed rating"],
-  "Contact Rating": ["contact rating", "contact defence", "contact defense"],
-  "Line Defense Rating": ["line defense rating", "line defence rating", "defence rating", "defense rating"],
-};
-
-function plotSearchTokens(value: string) {
-  return value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().split(/\s+/).filter((token) => token && !PLOT_SEARCH_STOP_WORDS.has(token));
-}
-
-function plotSuggestionScore(option: PlotDiscoveryOption, query: string) {
-  const normalizedQuery = query.toLowerCase().trim();
-  if (!normalizedQuery) return 0;
-  const sentence = option.sentence.toLowerCase();
-  const haystackTokens = new Set(plotSearchTokens(`${option.sentence} ${option.category} ${option.keywords}`));
-  const queryTokens = plotSearchTokens(query);
-  let score = sentence.includes(normalizedQuery) ? 12 : 0;
-  for (const token of queryTokens) {
-    if (haystackTokens.has(token)) score += 4;
-    else if ([...haystackTokens].some((candidate) => candidate.startsWith(token) || token.startsWith(candidate))) score += 2;
-  }
-  return score;
-}
-
-function normalizePlotSearch(value: string) {
-  return value.toLowerCase().replace(/defense/g, "defence").replace(/meters/g, "metres").replace(/[^a-z0-9]+/g, " ").trim();
-}
-
-function findRequestedPosition(query: string): PlayerAttackPosition | null {
-  const normalized = ` ${normalizePlotSearch(query)} `;
-  return POSITION_SEARCH_ALIASES.find(({ aliases }) => aliases.some((alias) => normalized.includes(` ${normalizePlotSearch(alias)} `)))?.position ?? null;
-}
-
-function findRequestedStat<T extends string>(query: string, stats: readonly T[]): T | null {
-  const normalized = ` ${normalizePlotSearch(query)} `;
-  let best: { stat: T; length: number } | null = null;
-  for (const stat of stats) {
-    const aliases = STAT_SEARCH_ALIASES[stat] ?? [stat];
-    for (const alias of aliases) {
-      const normalizedAlias = normalizePlotSearch(alias);
-      if (normalized.includes(` ${normalizedAlias} `) && (!best || normalizedAlias.length > best.length)) {
-        best = { stat, length: normalizedAlias.length };
-      }
-    }
-  }
-  return best?.stat ?? null;
-}
-
-function statUnit(stat: string) {
-  return stat === "Runs" ? "run" : stat === "Passes" ? "pass" : stat === "Receipts" ? "receipt" : stat === "Team runs" ? "team run" : stat === "Team receipts" ? "team receipt" : stat.toLowerCase();
-}
-
-function comparisonRequestParts(normalizedQuery: string) {
-  const vsParts = normalizedQuery.split(/\b(?:vs|versus)\b/).filter(Boolean);
-  if (vsParts.length > 1) return vsParts;
-  if (/\b(?:compare|comparison)\b/.test(normalizedQuery)) {
-    const comparedParts = normalizedQuery.split(/\b(?:and|with|to)\b/).filter(Boolean);
-    if (comparedParts.length > 1) return comparedParts;
-  }
-  return [normalizedQuery];
-}
-
-function teamStatQuestion(stat: TeamStatsComparisonStat, defensive: boolean) {
-  if (stat === "PTB") {
-    return defensive ? "Which teams make opponents play the ball most slowly?" : "Which teams play the ball fastest?";
-  }
-  const higherIsBetter = teamStatHigherIsBetter(stat, defensive);
-  if (stat.endsWith("Rating")) {
-    return `Which teams have the ${higherIsBetter ? "highest" : "lowest"} ${stat.toLowerCase()}?`;
-  }
-  if (stat === "Completion rate") {
-    return defensive ? "Which teams allow the lowest opponent completion rate?" : "Which teams have the highest completion rate?";
-  }
-  if (defensive) {
-    return higherIsBetter
-      ? `Which teams allow the highest opponent ${stat.toLowerCase()}?`
-      : `Which teams concede the fewest ${stat.toLowerCase()}?`;
-  }
-  return higherIsBetter
-    ? `Which teams record the most ${stat.toLowerCase()}?`
-    : `Which teams record the fewest ${stat.toLowerCase()}?`;
-}
-
-function teamStatRequestLabel(stat: TeamStatsComparisonStat) {
-  return stat === "PTB" ? "Play-the-ball time" : stat;
-}
-
-function buildPlotRequestSuggestions(query: string): PlotDiscoveryOption[] {
-  const normalized = normalizePlotSearch(query);
-  if (!normalized) return [];
-
-  const position = findRequestedPosition(query) ?? "Fullbacks";
-  const mentionsPlayer = /\b(player|players)\b/.test(normalized) || findRequestedPosition(query) !== null;
-  const mentionsTeam = /\b(team|teams)\b/.test(normalized);
-  const wantsDefence = /\b(defence|defensive|concede|concedes|conceded|against|opponent)\b/.test(normalized)
-    || /\btackl(?:e|es|ing)\b.*\b(?:efficiency|efficient|effective|effectively)\b/.test(normalized);
-  const wantsShare = /\b(share|proportion|percentage|role)\b/.test(normalized);
-  const wantsHalves = /\b(halves|halfback|pairing|combination|split)\b/.test(normalized);
-  const perSample = /\bper (?:game|match|80|eighty|minute|minutes)\b/.test(normalized);
-  const wantsEfficiency = /\b(efficiency|efficient)\b/.test(normalized) || (/\bper\b/.test(normalized) && !perSample);
-  const wantsVolumeAxis = /\b(vs|versus|volume)\b/.test(normalized);
-  const perParts = normalized.split(/\bper\b/);
-  const comparisonParts = comparisonRequestParts(normalized);
-  const suggestions: PlotDiscoveryOption[] = [];
-  const add = (option: PlotDiscoveryOption) => {
-    if (!suggestions.some((existing) => existing.sentence === option.sentence)) suggestions.push(option);
-  };
-
-  if (/\b(?:expected|xpoints)\b/.test(normalized) && !mentionsPlayer) {
-    const defensiveExpected = wantsDefence;
-    add({
-      id: `request-team-expected-${defensiveExpected}`,
-      sentence: defensiveExpected ? "Which teams concede fewer points than expected?" : "Which teams score more points than expected?",
-      category: "Team stats",
-      keywords: normalized,
-      view: defensiveExpected ? "team_defense_xpoints" : "team_attack_xpoints",
-      locked: true,
-    });
-  }
-
-  if ((/\bfor\b.*\b(?:vs|versus)\b.*\bagainst\b/.test(normalized) || (/\b(?:score|scoring|points)\b/.test(normalized) && /\b(?:concede|concedes|conceded|against)\b/.test(normalized))) && !mentionsPlayer) {
-    add({ id: "request-team-for-against", sentence: "Which teams score most and concede least?", category: "Teams · Team context", keywords: normalized, view: "team_context_for_against", preset: "team_for_against" });
-  }
-
-  if ((mentionsTeam && wantsShare && /\b(?:position|positions)\b/.test(normalized)) || (/\b(?:position|positions)\b/.test(normalized) && /\b(?:drive|drives|contribute|contribution)\b/.test(normalized))) {
-    add({ id: "request-team-position-share", sentence: "Which starting positions drive each team's runs?", category: "Teams · Team context", keywords: normalized, view: "team_context_position_share", preset: "team_position_share" });
-  }
-
-  if (wantsHalves && !mentionsTeam) {
-    const stat = findRequestedStat(query, PLAYER_ATTACK_COMPARISON_STATS) ?? "Kicking metres";
-    add({ id: `request-player-halves-${stat}`, sentence: `How do each team's halves split ${stat.toLowerCase()}?`, category: "Players · Combinations", keywords: normalized, view: "player_combinations_halves", action: { kind: "player-halves", stat } });
-  }
-
-  if (!mentionsTeam) {
-    const primary = findRequestedStat(query, PLAYER_ATTACK_STAT_COMPARISON_STATS);
-    const outputQuery = perParts.length > 1 ? perParts[0] : query;
-    const baseQuery = perParts.length > 1 ? perParts.slice(1).join(" ") : query;
-    const output = findRequestedStat(outputQuery, PLAYER_EFFICIENCY_OUTPUT_METRICS) ?? (wantsEfficiency ? findRequestedStat(query, PLAYER_EFFICIENCY_OUTPUT_METRICS) : null);
-    const base = findRequestedStat(baseQuery, PLAYER_EFFICIENCY_BASE_METRICS) ?? (wantsEfficiency ? "Runs" : null);
-
-    if (wantsDefence && /\btackl(?:e|es|ing)\b/.test(normalized)) {
-      add({ id: `request-player-defense-${position}`, sentence: `Which ${position.toLowerCase()} tackle most effectively?`, category: "Player stats", keywords: normalized, view: "player_defense_tackles", action: { kind: "player-defense", position } });
-    }
-
-    if (wantsEfficiency && output && base) {
-      add({ id: `request-player-efficiency-${position}-${output}-${base}`, sentence: `Which ${position.toLowerCase()} average the most ${output.toLowerCase()} per ${statUnit(base)}?`, category: "Player stats", keywords: normalized, view: "player_attack_efficiency", action: { kind: "player-efficiency", position, output, base, volumeAxis: wantsVolumeAxis } });
-    }
-
-    if (wantsShare && primary) {
-      add({ id: `request-player-share-${position}-${primary}`, sentence: `Which ${position.toLowerCase()} contribute the largest share of their team's ${primary.toLowerCase()}?`, category: "Player stats", keywords: normalized, view: "player_attack_share", action: { kind: "player-share", position, primary, comparison: "None" } });
-    }
-
-    if (comparisonParts.length > 1) {
-      const left = findRequestedStat(comparisonParts[0], PLAYER_ATTACK_STAT_COMPARISON_STATS);
-      const right = findRequestedStat(comparisonParts.slice(1).join(" "), PLAYER_ATTACK_STAT_COMPARISON_STATS);
-      if (left && right) {
-        add({ id: `request-player-vs-${position}-${left}-${right}`, sentence: `${left} vs ${right.toLowerCase()} for ${position.toLowerCase()}`, category: "Player stats", keywords: normalized, view: "player_attack_stats", action: { kind: "player-stats", position, primary: left, comparison: right } });
-      }
-    }
-
-    if (primary) {
-      add({ id: `request-player-stat-${position}-${primary}`, sentence: `Which ${position.toLowerCase()} record the most ${primary.toLowerCase()}?`, category: "Player stats", keywords: normalized, view: "player_attack_stats", action: { kind: "player-stats", position, primary, comparison: "None" } });
-    }
-  }
-
-  if (!mentionsPlayer) {
-    const teamStats = wantsDefence ? TEAM_DEFENCE_CONCEDED_STATS : TEAM_ATTACK_COMPARISON_STATS;
-    const primary = findRequestedStat(query, teamStats);
-    const outputQuery = perParts.length > 1 ? perParts[0] : query;
-    const baseQuery = perParts.length > 1 ? perParts.slice(1).join(" ") : query;
-    const output = findRequestedStat(outputQuery, TEAM_ATTACK_EFFICIENCY_OUTPUT_STATS) ?? (wantsEfficiency ? findRequestedStat(query, TEAM_ATTACK_EFFICIENCY_OUTPUT_STATS) : null);
-    const base = findRequestedStat(baseQuery, TEAM_ATTACK_EFFICIENCY_BASE_STATS) ?? (wantsEfficiency ? "Runs" : null);
-
-    if (wantsEfficiency && output && base) {
-      add({ id: `request-team-efficiency-${wantsDefence}-${output}-${base}`, sentence: wantsDefence ? `Which teams concede the fewest ${output.toLowerCase()} per ${statUnit(base)} faced?` : `Which teams produce the most ${output.toLowerCase()} per ${statUnit(base)}?`, category: "Team stats", keywords: normalized, view: wantsDefence ? "team_defense_efficiency" : "team_attack_efficiency", action: { kind: "team-efficiency", defensive: wantsDefence, output, base, volumeAxis: wantsVolumeAxis } });
-    }
-
-    if (comparisonParts.length > 1) {
-      const left = findRequestedStat(comparisonParts[0], teamStats);
-      const right = findRequestedStat(comparisonParts.slice(1).join(" "), teamStats);
-      if (left && right) {
-        const leftLabel = teamStatRequestLabel(left);
-        const rightLabel = teamStatRequestLabel(right).toLowerCase();
-        add({ id: `request-team-vs-${wantsDefence}-${left}-${right}`, sentence: `${leftLabel} vs ${rightLabel} for ${wantsDefence ? "team defenses" : "teams"}`, category: "Team stats", keywords: normalized, view: wantsDefence ? "team_defense_stats" : "team_attack_stats", locked: LOCKED_TEAM_STATS.has(left) || LOCKED_TEAM_STATS.has(right), action: { kind: "team-stats", defensive: wantsDefence, primary: left, comparison: right } });
-      }
-    }
-
-    if (primary) {
-      add({ id: `request-team-stat-${wantsDefence}-${primary}`, sentence: teamStatQuestion(primary, wantsDefence), category: "Team stats", keywords: normalized, view: wantsDefence ? "team_defense_stats" : "team_attack_stats", locked: LOCKED_TEAM_STATS.has(primary), action: { kind: "team-stats", defensive: wantsDefence, primary, comparison: "None" } });
-    }
-  }
-
-  return suggestions.slice(0, 5);
-}
 
 interface PlotsDashboardProps {
   initialCompetition?: PlotCompetition;
@@ -1255,10 +909,6 @@ export function PlotsDashboard({ initialCompetition = "nrl", syncUrl = false, in
   const [teamInfoOpen, setTeamInfoOpen] = useState(false);
   const [playerFiltersOpen, setPlayerFiltersOpen] = useState(false);
   const [teamFiltersOpen, setTeamFiltersOpen] = useState(false);
-  const [plotFinderOpen, setPlotFinderOpen] = useState(false);
-  const [plotFinderQuery, setPlotFinderQuery] = useState("");
-  const plotFinderRef = useRef<HTMLDivElement>(null);
-  const plotFinderInputRef = useRef<HTMLInputElement>(null);
   const [attackPlot, setAttackPlot] = useState<AttackPlot>("Stats");
   const [teamFormStat, setTeamFormStat] = useState<PlayerAttackComparisonStat>("Run metres");
   const [teamFormPerStat, setTeamFormPerStat] = useState<OptionalPlayerComparisonStat>("None");
@@ -1285,6 +935,9 @@ export function PlotsDashboard({ initialCompetition = "nrl", syncUrl = false, in
   const [year, setYear] = useState(initialYear);
   const [round, setRound] = useState("all");
   const [proPlot, setProPlot] = useState<ProModelPlotId>("expected-points");
+  const [proTabOpen, setProTabOpen] = useState(false);
+  const [heatmapControlsSlot, setHeatmapControlsSlot] = useState<HTMLDivElement | null>(null);
+  const [heatmapExtraControlsSlot, setHeatmapExtraControlsSlot] = useState<HTMLDivElement | null>(null);
   const [proMode, setProMode] = useState<DefencePlotMode>("season");
   const [proYear, setProYear] = useState(initialYear);
   const [proRound, setProRound] = useState("all");
@@ -1319,43 +972,6 @@ export function PlotsDashboard({ initialCompetition = "nrl", syncUrl = false, in
   const activeAvailableYears = competition === "cup" ? cupAvailableYears : competition === "international" ? internationalAvailableYears : competition === "origin" ? originAvailableYears : availableYears;
   const activeCompetitionQuery = competitionQuery(competition);
   const dataKey = (targetYear: string) => `${competition}:${targetYear}`;
-  const plotFinderSuggestions = useMemo(() => {
-    const popular = POPULAR_PLOT_DISCOVERY_IDS
-      .map((id) => PLOT_DISCOVERY_OPTIONS.find((option) => option.id === id))
-      .filter((option): option is PlotDiscoveryOption => Boolean(option));
-    if (!plotFinderQuery.trim()) return popular;
-
-    const requestSuggestions = buildPlotRequestSuggestions(plotFinderQuery);
-    if (requestSuggestions.length > 0) return requestSuggestions;
-
-    const matches = PLOT_DISCOVERY_OPTIONS
-      .map((option, index) => ({ option, index, score: plotSuggestionScore(option, plotFinderQuery) }))
-      .filter(({ score }) => score > 0)
-      .sort((left, right) => right.score - left.score || left.index - right.index)
-      .slice(0, 5)
-      .map(({ option }) => option);
-    return matches.length > 0 ? matches : popular;
-  }, [plotFinderQuery]);
-
-  useEffect(() => {
-    if (!plotFinderOpen) return;
-    plotFinderInputRef.current?.focus();
-
-    const closeOnOutsideClick = (event: PointerEvent) => {
-      if (!plotFinderRef.current?.contains(event.target as Node)) setPlotFinderOpen(false);
-    };
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setPlotFinderOpen(false);
-    };
-
-    document.addEventListener("pointerdown", closeOnOutsideClick);
-    document.addEventListener("keydown", closeOnEscape);
-    return () => {
-      document.removeEventListener("pointerdown", closeOnOutsideClick);
-      document.removeEventListener("keydown", closeOnEscape);
-    };
-  }, [plotFinderOpen]);
-
   useEffect(() => {
     if (!canAccessModelPlots || postMatchMetricsByYear[proYear]) return;
     let cancelled = false;
@@ -1485,7 +1101,8 @@ export function PlotsDashboard({ initialCompetition = "nrl", syncUrl = false, in
   const isRoundByRound = entity === "Players"
     ? playerSection === "Attack" && playerAttackPlot === "Round by Round"
     : isAttack && attackPlot === "Round by Round";
-  const activePlotView: PlotViewId = isRoundByRound
+  const isPlaystyle = entity === "Players" && playerSection === "Attack" && playerAttackPlot === "Playstyle";
+  const activePlotView: PlotViewId = isPlaystyle ? "player_playstyle" : isRoundByRound
     ? entity === "Players" ? "player_round_by_round" : "team_round_by_round"
     : entity === "Players"
     ? playerSection === "Defense"
@@ -2338,6 +1955,12 @@ export function PlotsDashboard({ initialCompetition = "nrl", syncUrl = false, in
 
   const changePlotView = (value: string) => {
     const view = value as PlotViewId;
+    if (view === "player_playstyle") {
+      setEntity("Players");
+      setPlayerSection("Attack");
+      setPlayerAttackPlot("Playstyle");
+      return;
+    }
     if (view === "player_round_by_round" || view === "team_round_by_round") {
       setEntity(view === "player_round_by_round" ? "Players" : "Teams");
       if (view === "player_round_by_round") {
@@ -2488,191 +2111,6 @@ export function PlotsDashboard({ initialCompetition = "nrl", syncUrl = false, in
     }
   };
 
-  const applyGuidedView = (preset: string) => {
-    if (!preset) return;
-
-    if (preset.startsWith("player_")) {
-      setEntity("Players");
-      setPlayerInfoOpen(false);
-      setPlayerFiltersOpen(false);
-      setPlayerPlotMode("players");
-      void loadPlayerYear(year);
-
-      switch (preset) {
-        case "player_metres":
-          setPlayerSection("Attack");
-          setPlayerAttackPlot("Stats");
-          setPlayerComparisonXStat("Run metres");
-          setPlayerComparisonYStat("None");
-          setPlayerPosition("Fullbacks");
-          setPlayerStatsAggregation("Per game");
-          break;
-        case "player_efficiency":
-          setPlayerSection("Attack");
-          setPlayerAttackPlot("Efficiency");
-          setPlayerEfficiencyBaseMetric("Runs");
-          setPlayerEfficiencyOutputMetric("Run metres");
-          setPlayerEfficiencyStat2("None");
-          setPlayerEfficiencyView("Volume axis");
-          setPlayerPosition("Middles");
-          break;
-        case "player_team_role":
-          setPlayerSection("Attack");
-          setPlayerAttackPlot("Team Proportion");
-          setPlayerTeamProportionXStat("Run metres");
-          setPlayerTeamProportionYStat("None");
-          setPlayerPosition("Fullbacks");
-          break;
-        case "player_defence":
-          setPlayerSection("Defense");
-          setPlayerPosition("Middles");
-          break;
-        case "player_halves":
-          setPlayerSection("Other");
-          setHalvesPairingStat("Kicking metres");
-          setHalvesPairingSort("descending");
-          break;
-      }
-      return;
-    }
-
-    setEntity("Teams");
-    setTeamInfoOpen(false);
-    setTeamFiltersOpen(false);
-    setMode("season");
-
-    switch (preset) {
-      case "team_metres":
-        setTeamSection("Attack");
-        setAttackPlot("Stats");
-        setTeamAttackXStat("Run metres");
-        setTeamAttackYStat("None");
-        void loadTeamYear(year);
-        break;
-      case "team_efficiency":
-        setTeamSection("Attack");
-        setAttackPlot("Efficiency");
-        setTeamEfficiencyBaseMetric("Runs");
-        setTeamEfficiencyOutputMetric("Run metres");
-        setTeamEfficiencyView("Volume axis");
-        void loadTeamYear(year);
-        break;
-      case "team_defence":
-        setTeamSection("Defense");
-        setDefencePlot("Stats Conceded");
-        setTeamDefenceXStat("Points");
-        setTeamDefenceYStat("None");
-        void loadTeamYear(year);
-        break;
-      case "team_for_against":
-        setTeamSection("Other");
-        setTeamOtherPlot("For vs Against");
-        setTeamForStat("Points");
-        setTeamAgainstStat("Points");
-        void loadOtherYear(year);
-        break;
-      case "team_position_share":
-        setTeamSection("Other");
-        setTeamOtherPlot("Team Share by Position");
-        setTeamShareMetric("Runs");
-        void loadTeamShareYear(year);
-        break;
-    }
-  };
-
-  const selectPlotSuggestion = (option: PlotDiscoveryOption) => {
-    if (option.action) {
-      const action = option.action;
-      switch (action.kind) {
-        case "player-stats":
-          setEntity("Players");
-          setPlayerSection("Attack");
-          setPlayerAttackPlot("Stats");
-          setPlayerPosition(action.position);
-          setPlayerComparisonXStat(action.primary);
-          setPlayerComparisonYStat(action.comparison);
-          setPlayerStatsAggregation("Per game");
-          setPlayerPlotMode("players");
-          void loadPlayerYear(year);
-          break;
-        case "player-efficiency":
-          setEntity("Players");
-          setPlayerSection("Attack");
-          setPlayerAttackPlot("Efficiency");
-          setPlayerPosition(action.position);
-          setPlayerEfficiencyOutputMetric(action.output);
-          setPlayerEfficiencyStat2("None");
-          setPlayerEfficiencyBaseMetric(action.base);
-          setPlayerEfficiencyView(action.volumeAxis ? "Volume axis" : "Efficiency");
-          setPlayerPlotMode("players");
-          void loadPlayerYear(year);
-          break;
-        case "player-share":
-          setEntity("Players");
-          setPlayerSection("Attack");
-          setPlayerAttackPlot("Team Proportion");
-          setPlayerPosition(action.position);
-          setPlayerTeamProportionXStat(action.primary);
-          setPlayerTeamProportionYStat(action.comparison);
-          setPlayerPlotMode("players");
-          void loadPlayerYear(year);
-          break;
-        case "player-defense":
-          setEntity("Players");
-          setPlayerSection("Defense");
-          setPlayerPosition(action.position);
-          setPlayerPlotMode("players");
-          void loadPlayerYear(year);
-          break;
-        case "player-halves":
-          setEntity("Players");
-          setPlayerSection("Other");
-          setHalvesPairingStat(action.stat);
-          void loadPlayerYear(year);
-          break;
-        case "team-stats":
-          setEntity("Teams");
-          setTeamSection(action.defensive ? "Defense" : "Attack");
-          if (action.defensive) {
-            setDefencePlot("Stats Conceded");
-            setTeamDefenceXStat(action.primary as TeamDefenceConcededStat);
-            setTeamDefenceYStat(action.comparison as OptionalTeamDefenceComparisonStat);
-          } else {
-            setAttackPlot("Stats");
-            setTeamAttackXStat(action.primary as TeamAttackComparisonStat);
-            setTeamAttackYStat(action.comparison as OptionalTeamAttackComparisonStat);
-          }
-          setMode("season");
-          void loadTeamYear(year, true, LOCKED_TEAM_STATS.has(action.primary) || (action.comparison !== "None" && LOCKED_TEAM_STATS.has(action.comparison)));
-          break;
-        case "team-efficiency":
-          setEntity("Teams");
-          setTeamSection(action.defensive ? "Defense" : "Attack");
-          if (action.defensive) {
-            setDefencePlot("Defensive Efficiency");
-            setTeamDefenceEfficiencyOutputMetric(action.output);
-            setTeamDefenceEfficiencyBaseMetric(action.base);
-            setTeamDefenceEfficiencyView(action.volumeAxis ? "Volume axis" : "Efficiency");
-          } else {
-            setAttackPlot("Efficiency");
-            setTeamEfficiencyOutputMetric(action.output);
-            setTeamEfficiencyBaseMetric(action.base);
-            setTeamEfficiencyView(action.volumeAxis ? "Volume axis" : "Efficiency");
-          }
-          setMode("season");
-          void loadTeamYear(year);
-          break;
-      }
-    } else if (option.preset) applyGuidedView(option.preset);
-    else changePlotView(option.view);
-    setPlayerInfoOpen(false);
-    setTeamInfoOpen(false);
-    setPlayerFiltersOpen(false);
-    setTeamFiltersOpen(false);
-    setPlotFinderOpen(false);
-    setPlotFinderQuery("");
-  };
-
   const playerPlotTitle = playerSection === "Other"
     ? `${halvesPairingStat} contribution — halves pairings`
     : playerSection === "Defense"
@@ -2727,123 +2165,99 @@ export function PlotsDashboard({ initialCompetition = "nrl", syncUrl = false, in
   const teamPlotDisplayTitle = `${teamPlotTitle} ${year}${gameWindow !== null && !isTeamForm ? ` · L${gameWindow}` : ""}`;
   const proPlotDisplayTitle = `${activeProPlot.title} ${proYear}${proGameWindow !== null ? ` · L${proGameWindow}` : ""}`;
 
+  const plotTabs = entity === "Players" ? [
+    { value: "player_attack_stats", label: "Stats" },
+    { value: "player_attack_efficiency", label: "Efficiency" },
+    { value: "player_attack_share", label: "Team share" },
+    { value: "player_attack_vs_team", label: "Player vs team" },
+    { value: "player_variance", label: "Variance" },
+    { value: "player_playstyle", label: "Playstyle" },
+    { value: "player_round_by_round", label: "Game by game" },
+    { value: "player_form", label: "Form" },
+    { value: "player_combinations_halves", label: "Combinations" },
+  ] : [
+    { value: "team_attack_stats", label: "Stats" },
+    { value: "team_attack_efficiency", label: "Efficiency" },
+    { value: "team_variance", label: "Variance" },
+    { value: "team_round_by_round", label: "Game by game" },
+    { value: "team_attack_heatmap", label: "Heatmap" },
+    { value: "team_attack_efficiency_heatmap", label: "Efficiency heatmap" },
+    { value: "team_form", label: "Form" },
+    { value: "team_context_for_against", label: "For vs against" },
+    { value: "team_context_position_share", label: "Position share" },
+  ];
+  const selectedPlotTab = activePlotView === "player_defense_tackles" ? "player_attack_stats"
+    : activePlotView === "team_defense_stats" ? "team_attack_stats"
+    : activePlotView === "team_defense_efficiency" ? "team_attack_efficiency"
+    : activePlotView === "team_defense_heatmap" ? "team_attack_heatmap"
+    : activePlotView === "team_defense_efficiency_heatmap" ? "team_attack_efficiency_heatmap" : activePlotView;
+
+  const graphTabs = plotTabs.slice(0, entity === "Players" ? 5 : 3);
+  const isGraphView = graphTabs.some((tab) => tab.value === selectedPlotTab);
+  const sectionTabs = [{ value: graphTabs[0].value, label: "Graph" }, ...plotTabs.slice(graphTabs.length)];
+  const graphTypeFilter = isGraphView ? <Select label="Graph" compact value={selectedPlotTab} options={graphTabs} onChange={changePlotView} /> : null;
+
+  function resetPlotFilters() {
+    setRound("all");
+    setGameWindow(null);
+    setMinimumGames(competition === "origin" || competition === "international" ? 1 : 4);
+    setPlayerMinimumMinutes(10);
+    setPlayerPosition("Fullbacks");
+    setPlayerCupLeague("All Cup");
+    setInternationalCompetition("All Internationals");
+    setSelectedTeam("All teams");
+    setPlayerVsTeamPlayer("All players");
+    setPlayerPlotMode("players");
+    setMode("season");
+    setPlayerComparisonXStat("Run metres");
+    setPlayerComparisonYStat("None");
+    setPlayerEfficiencyBaseMetric("Runs");
+    setPlayerEfficiencyOutputMetric("Run metres");
+    setPlayerEfficiencyStat2("None");
+    setPlayerTeamProportionXStat("Receipts");
+    setPlayerTeamProportionYStat("Run metres");
+    setPlayerVsTeamStat("Run metres");
+    setPlayerVsTeamTeamStat("Run metres");
+    setPlayerFormStat("Run metres");
+    setPlayerFormPerStat("None");
+    setPlayerVarianceStat("Run metres");
+    setTeamAttackXStat("Run metres");
+    setTeamAttackYStat("None");
+    setTeamVarianceStat("Points");
+    setTeamFormStat("Run metres");
+    setTeamFormPerStat("None");
+  }
+
   return (
-    <div className="space-y-4">
+    <div className="plots-page">
+      <PageHeader title={entity === "Players" ? "Player plots" : "Team plots"} />
       {urlLoadFailed ? <DataState onRetry={() => { setUrlLoadFailed(false); setUrlRetry((count) => count + 1); }}>Plot data could not load.</DataState> : null}
-      <div className="grid grid-cols-1 items-start gap-x-3 gap-y-6 sm:grid-cols-[minmax(200px,280px)_minmax(0,1fr)]">
-        <div className="flex min-w-0 items-end sm:col-span-2">
-          <CompetitionToggle
-            value={competition}
-            onChange={(value) => void changeCompetition(value)}
-            canAccessCup={canAccessCup}
-            showInternational
-            showOrigin
-            hideLabel
-            fullWidth
-            className="w-full"
-            logoOverrides={{
-              cup: ["/images/competitions/nsw-cup.png"],
-              origin: ["/images/competitions/origin-transparent.png"],
-              international: ["/images/competitions/international.png"],
-            }}
-          />
-        </div>
-        <div className="grid grid-cols-2 border border-nrl-border sm:col-span-2" role="tablist" aria-label="Plot sections">
+      <div className="plots-toolbar">
+        <div className="stats-entity-switch" role="group" aria-label="Plot sections">
           {["Players", "Teams"].map((section) => (
-            <button
-              key={section}
-              type="button"
-              role="tab"
-              aria-selected={entity === section}
-              onClick={() => changePlotView(section === "Players" ? "player_attack_stats" : "team_attack_stats")}
-              className={`h-[34px] text-[9px] font-black uppercase tracking-[0.12em] transition-colors first:border-r first:border-nrl-border ${entity === section ? "bg-transparent text-nrl-accent shadow-[inset_0_0_0_1px_var(--color-nrl-accent)]" : "bg-nrl-panel text-nrl-muted hover:text-nrl-text"}`}
-            >
+            <button key={section} type="button" aria-pressed={entity === section}
+              onClick={() => changePlotView(section === "Players" ? "player_attack_stats" : "team_attack_stats")}>
               {section}
             </button>
           ))}
         </div>
-        <div className="min-w-0 sm:col-start-1 sm:row-start-4">
-          <Select
-            label="View"
-            hideLabel
-            value={activePlotView === "player_defense_tackles" ? "player_attack_stats" : activePlotView === "team_defense_stats" ? "team_attack_stats" : activePlotView === "team_defense_efficiency" ? "team_attack_efficiency" : activePlotView === "team_defense_heatmap" ? "team_attack_heatmap" : activePlotView === "team_defense_efficiency_heatmap" ? "team_attack_efficiency_heatmap" : activePlotView}
-            description={PLOT_VIEW_SUMMARIES[activePlotView]}
-            options={[
-              { label: "Player stats", options: [
-                { value: "player_attack_stats", label: "Player stats" },
-                { value: "player_attack_efficiency", label: "Player efficiency" },
-                { value: "player_attack_share", label: "Player team share" },
-                { value: "player_attack_vs_team", label: "Player vs team" },
-                { value: "player_variance", label: "Player variance" },
-                { value: "player_round_by_round", label: "Round by Round" },
-              ] },
-              { label: "Players · Form", options: [
-                { value: "player_form", label: "Player form" },
-              ] },
-              { label: "Players · Combinations", options: [
-                { value: "player_combinations_halves", label: "Halves contribution split" },
-              ] },
-              { label: "Team stats", options: [
-                { value: "team_attack_stats", label: "Team stats" },
-                { value: "team_attack_efficiency", label: "Team efficiency" },
-                { value: "team_variance", label: "Team variance" },
-                { value: "team_round_by_round", label: "Round by Round" },
-                { value: "team_attack_heatmap", label: "Team heatmap" },
-                { value: "team_attack_efficiency_heatmap", label: "Team efficiency heatmap" },
-              ] },
-              { label: "Teams · Form", options: [
-                { value: "team_form", label: "Team form" },
-              ] },
-              { label: "Other", options: [
-                { value: "team_context_for_against", label: "For vs against" },
-                { value: "team_context_position_share", label: "Share by starting position" },
-              ] },
-            ].filter((group) => entity === "Players" ? group.label.startsWith("Player") : !group.label.startsWith("Player"))}
-            onChange={changePlotView}
-          />
-        </div>
-        <div ref={plotFinderRef} className="relative min-w-0 sm:col-start-2 sm:row-start-4">
-          <label htmlFor="plot-finder-input" className="sr-only">Find a plot</label>
-          <input
-            ref={plotFinderInputRef}
-            id="plot-finder-input"
-            type="text"
-            value={plotFinderQuery}
-            onFocus={() => setPlotFinderOpen(true)}
-            onChange={(event) => {
-              setPlotFinderQuery(event.target.value);
-              setPlotFinderOpen(true);
-            }}
-            placeholder="Describe the plot you want…"
-            autoComplete="off"
-            className="h-8 w-full rounded-xl border border-nrl-border bg-nrl-panel-2 px-3 text-[10px] text-nrl-text outline-none placeholder:text-nrl-muted/70 focus:border-nrl-accent"
-          />
-          {plotFinderOpen && plotFinderQuery.trim() ? (
-            <div
-              id="plot-finder-suggestions"
-              className="absolute inset-x-0 top-[calc(100%+0.35rem)] z-50 rounded-2xl border border-nrl-border bg-nrl-panel p-3 shadow-[0_18px_48px_rgba(2,6,23,0.48)]"
-            >
-              <div className="space-y-1">
-                {plotFinderSuggestions.map((option) => (
-                  <button
-                    key={option.id}
-                    type="button"
-                    onClick={() => selectPlotSuggestion(option)}
-                    className="block w-full rounded-xl border border-transparent px-2.5 py-2 text-left transition-colors hover:border-nrl-border hover:bg-nrl-panel-2 focus-visible:border-nrl-accent focus-visible:bg-nrl-panel-2 focus-visible:outline-none"
-                  >
-                    <span className="block text-[8px] font-bold uppercase tracking-[0.1em] text-nrl-muted">
-                      {option.locked && !canAccessModelPlots ? "🔒 " : ""}{option.category}
-                    </span>
-                    <span className="mt-0.5 block text-[11px] font-semibold leading-snug text-nrl-text">{option.sentence}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          ) : null}
-        </div>
+        <CompetitionToggle
+          value={competition}
+          onChange={(value) => void changeCompetition(value)}
+          canAccessCup={canAccessCup}
+          showInternational showOrigin hideLabel
+          className="plots-competition"
+          logoOverrides={{ cup: ["/images/competitions/nsw-cup.png"], origin: ["/images/competitions/origin-transparent.png"], international: ["/images/competitions/international.png"] }}
+        />
       </div>
+      <nav className="plots-view-tabs" aria-label={entity === "Players" ? "Player plot types" : "Team plot types"}>
+        {sectionTabs.map((tab, index) => <button type="button" key={tab.value} aria-pressed={!proTabOpen && (index === 0 ? isGraphView : selectedPlotTab === tab.value)} onClick={() => { setProTabOpen(false); changePlotView(tab.value); }}>{tab.label}</button>)}
+        <button type="button" aria-pressed={proTabOpen} onClick={() => setProTabOpen(true)} className="inline-flex items-center gap-1.5">Pro model{canAccessModelPlots ? null : <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0 text-nrl-muted"><rect x="5" y="10" width="14" height="11" rx="2" /><path d="M8 10V6a4 4 0 0 1 8 0v4" /></svg>}</button>
+      </nav>
 
-      {isRoundByRound ? (
+      {proTabOpen ? null : isPlaystyle ? (
+        <PlaystyleDashboard years={activeAvailableYears} initialSeason={year} competition={competition} embedded onSeasonChange={(value) => void changeYear(value)} />
+      ) : isRoundByRound ? (
         <RoundByRound
           key={entity}
           entity={entity === "Players" ? "Players" : "Teams"}
@@ -2854,29 +2268,24 @@ export function PlotsDashboard({ initialCompetition = "nrl", syncUrl = false, in
           onYearChange={(value) => void changeYear(value)}
         />
       ) : entity === "Players" ? (
-        <section className="overflow-hidden rounded-2xl border border-nrl-border bg-nrl-panel shadow-[0_18px_42px_rgba(0,0,0,0.18)]">
+        <section className="plots-workspace">
           {playerSection === "Other" ? (
             <>
-              <div className="flex items-end gap-3 border-b border-nrl-border px-4 py-3">
-                <div className="flex min-w-0 flex-1 items-end gap-2 overflow-x-auto [scrollbar-width:thin]">
-                  <div className="w-24 shrink-0 sm:w-28"><Select label="Stat" compact value={halvesPairingStat} options={[...PLAYER_ATTACK_COMPARISON_STATS]} onChange={(value) => setHalvesPairingStat(value as PlayerAttackComparisonStat)} /></div>
-                  <div className="w-36 shrink-0 sm:w-44"><Select label="Sort" compact value={halvesPairingSort === "ascending" ? "Ascending · most different" : "Descending · closest to 50/50"} options={[...HALVES_PAIRING_SORT_OPTIONS]} onChange={(value) => setHalvesPairingSort((value as HalvesPairingSortLabel).startsWith("Ascending") ? "ascending" : "descending")} /></div>
-                  <div className="w-18 shrink-0"><Select label="Season" compact value={year} options={activeAvailableYears} onChange={(value) => void changeYear(value)} /></div>
-                  <div className="w-22 shrink-0"><Select label="Round" compact value={round} options={roundOptions} onChange={changeRound} /></div>
-                </div>
-              </div>
+              <StatsFilterBar primary={<><div className="w-24 shrink-0 sm:w-28"><Select label="Stat" compact value={halvesPairingStat} options={[...PLAYER_ATTACK_COMPARISON_STATS]} onChange={(value) => setHalvesPairingStat(value as PlayerAttackComparisonStat)} /></div>
+<SeasonSelect value={year.split(",")} options={activeAvailableYears} onChange={(values) => void changeYear(values.join(","))} /></>} open={playerFiltersOpen} onOpenChange={setPlayerFiltersOpen} summary={[`${minimumGames}+ games`, round !== "all" && `Round ${round}`, gameWindow != null && `L${gameWindow}`]} onReset={resetPlotFilters}>
+<div className="w-36 shrink-0 sm:w-44"><Select label="Sort" compact value={halvesPairingSort === "ascending" ? "Ascending · most different" : "Descending · closest to 50/50"} options={[...HALVES_PAIRING_SORT_OPTIONS]} onChange={(value) => setHalvesPairingSort((value as HalvesPairingSortLabel).startsWith("Ascending") ? "ascending" : "descending")} /></div>
+<div className="w-22 shrink-0"><Select label="Round" compact value={round} options={roundOptions} onChange={changeRound} /></div>
+<GameWindowButtons value={gameWindow} onChange={(value) => void changeGameWindow(value)} disabled={round !== "all"} />
+<MinimumGamesFilter value={minimumGames} onChange={setMinimumGames} disabled={round !== "all" || gameWindow !== null} />
+{competition === "cup" ? <CupLeagueFilter cupLeague={playerCupLeague} onCupLeagueChange={setPlayerCupLeague} /> : null}
+{competition === "international" ? <InternationalCompetitionFilter value={internationalCompetition} onChange={(value) => { setInternationalCompetition(value); setRound("all"); }} /> : null}
+</StatsFilterBar>
+              <div className="plots-chart-card">
               <PlotSummary title={playerPlotDisplayTitle}>
                 <InfoCircleButton open={playerInfoOpen} onClick={() => setPlayerInfoOpen((current) => !current)} controls="player-plot-info" />
-                <FiltersButton open={playerFiltersOpen} onClick={() => setPlayerFiltersOpen((current) => !current)} controls="player-plot-filters" />
+
               </PlotSummary>
-              {playerFiltersOpen ? (
-                <div id="player-plot-filters" className="flex items-end gap-3 overflow-x-auto border-b border-nrl-border bg-nrl-panel-2 px-4 py-3 [scrollbar-width:thin]">
-                  <GameWindowButtons value={gameWindow} onChange={(value) => void changeGameWindow(value)} disabled={round !== "all"} />
-                  <MinimumGamesFilter value={minimumGames} onChange={setMinimumGames} disabled={round !== "all" || gameWindow !== null} />
-                  {competition === "cup" ? <CupLeagueFilter cupLeague={playerCupLeague} onCupLeagueChange={setPlayerCupLeague} /> : null}
-                  {competition === "international" ? <InternationalCompetitionFilter value={internationalCompetition} onChange={(value) => { setInternationalCompetition(value); setRound("all"); }} /> : null}
-                </div>
-              ) : null}
+
               <div className="relative">
                 {loading ? (
                   <div className="absolute inset-0 z-20 grid place-items-center bg-nrl-panel">
@@ -2893,42 +2302,32 @@ export function PlotsDashboard({ initialCompetition = "nrl", syncUrl = false, in
                   <div><span className="font-black text-nrl-text">Game window</span><br />{gameWindow === null ? "All qualifying shared games are included." : `L${gameWindow} uses each pairing's latest ${gameWindow} qualifying shared games from 2026 and requires that full sample.`}</div>
                 </div>
               ) : null}
+            </div>
             </>
           ) : playerSection === "Attack" || playerSection === "Defense" ? (
             <>
-              <div className="flex items-end gap-3 border-b border-nrl-border px-4 py-3">
-                <div className="flex min-w-0 flex-1 items-end gap-3 overflow-x-auto [scrollbar-width:thin]">
-                  {playerSection === "Attack" && isPlayerEfficiency ? <div className="w-22 shrink-0"><Select label="Per" compact value={playerEfficiencyBaseMetric} options={[...PLAYER_EFFICIENCY_BASE_METRICS]} onChange={(value) => setPlayerEfficiencyBaseMetric(value as PlayerEfficiencyBaseMetric)} /></div> : null}
-                  {playerSection === "Attack" && isPlayerEfficiency ? <div className="w-32 shrink-0"><Select label="Stat 1" compact value={playerEfficiencyOutputMetric} options={[...PLAYER_EFFICIENCY_OUTPUT_METRICS]} onChange={(value) => setPlayerEfficiencyOutputMetric(value as PlayerEfficiencyOutputMetric)} /></div> : null}
-                  {playerSection === "Attack" && isPlayerEfficiency ? <div className="w-32 shrink-0"><Select label="Stat 2" compact value={playerEfficiencyStat2} options={[{ value: "None", label: "Add stat 2" }, ...PLAYER_EFFICIENCY_OUTPUT_METRICS]} onChange={(value) => { setPlayerEfficiencyStat2(value as OptionalPlayerEfficiencyOutputMetric); if (value !== "None") setPlayerEfficiencyView("Efficiency"); }} /></div> : null}
-                  {isPlayerForm ? <div className="w-28 shrink-0"><Select label="Stat 1" compact value={playerFormStat} options={[...PLAYER_ATTACK_STAT_COMPARISON_STATS]} onChange={(value) => setPlayerFormStat(value as PlayerAttackComparisonStat)} /></div> : null}
-                  {isPlayerForm ? <div className="w-32 shrink-0"><Select label="Per stat" compact value={playerFormPerStat} options={[{ value: "None", label: "Add per stat" }, ...PLAYER_ATTACK_COMPARISON_STATS]} onChange={(value) => setPlayerFormPerStat(value as OptionalPlayerComparisonStat)} /></div> : null}
-                  {isPlayerVsTeam ? <div className="w-28 shrink-0"><Select label="Player stat" compact value={playerVsTeamStat} options={[...PLAYER_ATTACK_STAT_COMPARISON_STATS]} onChange={(value) => setPlayerVsTeamStat(value as PlayerAttackComparisonStat)} /></div> : null}
-                  {isPlayerVsTeam ? <div className="w-32 shrink-0"><Select label="Team stat" compact value={playerVsTeamTeamStat} options={TEAM_ATTACK_COMPARISON_STATS.filter((stat) => !LOCKED_TEAM_STATS.has(stat))} onChange={(value) => setPlayerVsTeamTeamStat(value as TeamAttackComparisonStat)} /></div> : null}
-                  {isPlayerVsTeam ? <div className="w-40 shrink-0"><Select label="Player" compact value={effectivePlayerVsTeamPlayer} options={playerVsTeamPlayerOptions} onChange={setPlayerVsTeamPlayer} /></div> : null}
-                  {isPlayerVariance ? <div className="w-32 shrink-0"><Select label="Variance stat" compact value={playerVarianceStat} options={[...PLAYER_ATTACK_STAT_COMPARISON_STATS]} onChange={(value) => setPlayerVarianceStat(value as PlayerAttackComparisonStat)} /></div> : null}
-                  {playerSection === "Attack" && !isPlayerEfficiency && !isPlayerForm && !isPlayerVsTeam && !isPlayerVariance ? <div className="w-28 shrink-0"><Select label="Stat 1" compact value={activePlayerComparisonXStat} options={[...(isPlayerTeamProportion ? PLAYER_ATTACK_COMPARISON_STATS : PLAYER_ATTACK_STAT_COMPARISON_STATS)]} onChange={(value) => isPlayerTeamProportion ? setPlayerTeamProportionXStat(value as PlayerAttackComparisonStat) : setPlayerComparisonXStat(value as PlayerAttackComparisonStat)} /></div> : null}
-                  {playerSection === "Attack" && !isPlayerEfficiency && !isPlayerForm && !isPlayerVsTeam && !isPlayerVariance ? <div className="w-32 shrink-0"><Select label="Stat 2" compact value={activePlayerComparisonYStat} options={isPlayerTeamProportion ? [{ value: "None", label: "Add stat 2" }, ...PLAYER_ATTACK_COMPARISON_STATS] : [{ value: "None", label: "Add stat 2" }, ...PLAYER_ATTACK_STAT_COMPARISON_STATS]} onChange={(value) => isPlayerTeamProportion ? setPlayerTeamProportionYStat(value as OptionalPlayerComparisonStat) : setPlayerComparisonYStat(value as OptionalPlayerComparisonStat)} /></div> : null}
-                  {isPlayerForm ? <div className="shrink-0"><span className="mb-0.5 block text-[8px] font-semibold uppercase tracking-wide text-nrl-muted">Form sample</span><PillRadio options={competition === "international" || competition === "origin" ? ["L1", "L3"] : ["L3", "L5"]} value={`L${formWindow}`} onChange={(value) => setFormWindow(Number(value.slice(1)) as FormWindow)} /></div> : null}
-                  <div className="w-22 shrink-0"><Select label="Position" compact value={playerPosition} options={["All positions", ...PLAYER_ATTACK_POSITIONS]} onChange={(value) => {
+              <StatsFilterBar primary={<>{graphTypeFilter}
+<div className="w-22 shrink-0"><Select label="Position" compact value={playerPosition} options={["All positions", ...PLAYER_ATTACK_POSITIONS]} onChange={(value) => {
                     const nextPosition = value as PlayerPositionFilter;
                     setPlayerPosition(nextPosition);
                     if (isPlayerVsTeam) setPlayerVsTeamPlayer("All players");
                   }} /></div>
-                  <div className="w-18 shrink-0"><Select label="Season" compact value={year} options={activeAvailableYears} onChange={(value) => void changeYear(value)} /></div>
-                  <div className="w-22 shrink-0"><Select label="Round" compact value={round} options={roundOptions} onChange={changeRound} disabled={isPlayerVariance} /></div>
-                </div>
-              </div>
-              <PlotSummary title={playerPlotDisplayTitle}>
-                <InfoCircleButton open={playerInfoOpen} onClick={() => setPlayerInfoOpen((current) => !current)} controls="player-plot-info" />
-                <FiltersButton open={playerFiltersOpen} onClick={() => setPlayerFiltersOpen((current) => !current)} controls="player-plot-filters" />
-              </PlotSummary>
-              {playerFiltersOpen ? (
-                <div id="player-plot-filters" className="flex items-end gap-3 overflow-x-auto border-b border-nrl-border bg-nrl-panel-2 px-4 py-3 [scrollbar-width:thin]">
-                  {!isPlayerForm && !isPlayerVsTeam && !isPlayerVariance ? <div className="w-28 shrink-0"><Select label="Plot points" compact value={isPlayerGameMode ? "Games" : "Player"} options={[{ value: "Player", label: "One per player" }, { value: "Games", label: "One per game" }]} onChange={(value) => setPlayerPlotMode(value === "Games" ? "games" : "players")} disabled={round !== "all"} /></div> : null}
-                  {playerSection === "Attack" && isPlayerEfficiency ? <VolumeAxisToggle checked={playerEfficiencyShowsVolume} onChange={(checked) => { setPlayerEfficiencyView(checked ? "Volume axis" : "Efficiency"); if (checked) setPlayerEfficiencyStat2("None"); }} /> : null}
-                  <label className="flex w-24 shrink-0 flex-col gap-0.5">
-                    <span className="text-[8px] font-semibold uppercase tracking-wide text-nrl-muted">Min mins</span>
+{playerSection === "Attack" && isPlayerEfficiency ? <div className="w-32 shrink-0"><Select label="Stat" compact value={playerEfficiencyOutputMetric} options={[...PLAYER_EFFICIENCY_OUTPUT_METRICS]} onChange={(value) => setPlayerEfficiencyOutputMetric(value as PlayerEfficiencyOutputMetric)} /></div> : null}
+{isPlayerForm ? <div className="w-28 shrink-0"><Select label="Stat" compact value={playerFormStat} options={[...PLAYER_ATTACK_STAT_COMPARISON_STATS]} onChange={(value) => setPlayerFormStat(value as PlayerAttackComparisonStat)} /></div> : null}
+{isPlayerVsTeam ? <div className="w-28 shrink-0"><Select label="Player stat" compact value={playerVsTeamStat} options={[...PLAYER_ATTACK_STAT_COMPARISON_STATS]} onChange={(value) => setPlayerVsTeamStat(value as PlayerAttackComparisonStat)} /></div> : null}
+{isPlayerVariance ? <div className="w-32 shrink-0"><Select label="Variance stat" compact value={playerVarianceStat} options={[...PLAYER_ATTACK_STAT_COMPARISON_STATS]} onChange={(value) => setPlayerVarianceStat(value as PlayerAttackComparisonStat)} /></div> : null}
+{playerSection === "Attack" && !isPlayerEfficiency && !isPlayerForm && !isPlayerVsTeam && !isPlayerVariance ? <div className="w-28 shrink-0"><Select label="Stat" compact value={activePlayerComparisonXStat} options={[...(isPlayerTeamProportion ? PLAYER_ATTACK_COMPARISON_STATS : PLAYER_ATTACK_STAT_COMPARISON_STATS)]} onChange={(value) => isPlayerTeamProportion ? setPlayerTeamProportionXStat(value as PlayerAttackComparisonStat) : setPlayerComparisonXStat(value as PlayerAttackComparisonStat)} /></div> : null}
+{playerSection === "Attack" && isPlayerEfficiency ? <div className="w-22 shrink-0"><Select label="Per" compact value={playerEfficiencyBaseMetric} options={[...PLAYER_EFFICIENCY_BASE_METRICS]} onChange={(value) => setPlayerEfficiencyBaseMetric(value as PlayerEfficiencyBaseMetric)} /></div> : null}
+{playerSection === "Attack" && !isPlayerEfficiency && !isPlayerForm && !isPlayerVsTeam && !isPlayerVariance ? <div className="w-32 shrink-0"><Select label="Compare with" compact value={activePlayerComparisonYStat} options={isPlayerTeamProportion ? [{ value: "None", label: "None" }, ...PLAYER_ATTACK_COMPARISON_STATS] : [{ value: "None", label: "None" }, ...PLAYER_ATTACK_STAT_COMPARISON_STATS]} onChange={(value) => isPlayerTeamProportion ? setPlayerTeamProportionYStat(value as OptionalPlayerComparisonStat) : setPlayerComparisonYStat(value as OptionalPlayerComparisonStat)} /></div> : null}</>} open={playerFiltersOpen} onOpenChange={setPlayerFiltersOpen} summary={[playerPosition, minimumGames !== (competition === "origin" || competition === "international" ? 1 : 4) && `${minimumGames}+ games`, playerMinimumMinutes !== 10 && `${playerMinimumMinutes}+ min`, !isPlayerForm && !isPlayerVsTeam && !isPlayerVariance && activePlayerComparisonYStat !== "None" && `vs ${activePlayerComparisonYStat}`, round !== "all" && `Round ${round}`, gameWindow != null && `L${gameWindow}`, competition === "cup" && playerCupLeague !== "All Cup" && playerCupLeague]} onReset={resetPlotFilters}>
+{playerSection === "Attack" && isPlayerEfficiency ? <div className="w-32 shrink-0"><Select label="Compare with" compact value={playerEfficiencyStat2} options={[{ value: "None", label: "None" }, ...PLAYER_EFFICIENCY_OUTPUT_METRICS]} onChange={(value) => { setPlayerEfficiencyStat2(value as OptionalPlayerEfficiencyOutputMetric); if (value !== "None") setPlayerEfficiencyView("Efficiency"); }} /></div> : null}
+{isPlayerForm ? <div className="w-32 shrink-0"><Select label="Per stat" compact value={playerFormPerStat} options={[{ value: "None", label: "Add per stat" }, ...PLAYER_ATTACK_COMPARISON_STATS]} onChange={(value) => setPlayerFormPerStat(value as OptionalPlayerComparisonStat)} /></div> : null}
+{isPlayerVsTeam ? <div className="w-32 shrink-0"><Select label="Team stat" compact value={playerVsTeamTeamStat} options={TEAM_ATTACK_COMPARISON_STATS.filter((stat) => !LOCKED_TEAM_STATS.has(stat))} onChange={(value) => setPlayerVsTeamTeamStat(value as TeamAttackComparisonStat)} /></div> : null}
+{isPlayerVsTeam ? <div className="w-40 shrink-0"><Select label="Player" compact value={effectivePlayerVsTeamPlayer} options={playerVsTeamPlayerOptions} onChange={setPlayerVsTeamPlayer} /></div> : null}
+{isPlayerForm ? <Select label="Form sample" compact options={competition === "international" || competition === "origin" ? ["L1", "L3"] : ["L3", "L5"]} value={`L${formWindow}`} onChange={(value) => setFormWindow(Number(value.slice(1)) as FormWindow)} /> : null}
+<SeasonSelect value={year.split(",")} options={activeAvailableYears} onChange={(values) => void changeYear(values.join(","))} />
+{!isPlayerForm ? <MinimumGamesFilter value={minimumGames} onChange={setMinimumGames} disabled={round !== "all" || gameWindow !== null} /> : null}
+<div><label className="flex w-24 shrink-0 flex-col gap-0.5">
+                    <span className="text-[8px] font-semibold uppercase tracking-wide text-nrl-muted">Min minutes</span>
                     <input
                       type="number"
                       min={0}
@@ -2937,20 +2336,24 @@ export function PlotsDashboard({ initialCompetition = "nrl", syncUrl = false, in
                       onChange={(event) => setPlayerMinimumMinutes(Math.min(80, Math.max(0, Number(event.target.value) || 0)))}
                       className="h-8 rounded-md border border-nrl-border bg-nrl-panel px-2.5 text-[10px] text-nrl-text outline-none focus:border-nrl-accent"
                     />
-                  </label>
-                  {!isPlayerForm ? <GameWindowButtons value={gameWindow} onChange={(value) => void changeGameWindow(value)} disabled={round !== "all"} /> : null}
-                  {!isPlayerForm ? <MinimumGamesFilter value={minimumGames} onChange={setMinimumGames} disabled={round !== "all" || gameWindow !== null} /> : null}
-                  {competition === "cup" ? <CupLeagueFilter cupLeague={playerCupLeague} onCupLeagueChange={setPlayerCupLeague} /> : null}
-                  {competition === "international" ? <InternationalCompetitionFilter value={internationalCompetition} onChange={(value) => { setInternationalCompetition(value); setRound("all"); }} /> : null}
-                  {isPlayerForm ? <label className="flex w-24 shrink-0 flex-col gap-0.5"><span className="text-[8px] font-semibold uppercase tracking-wide text-nrl-muted">Min prior games</span><input type="number" min={1} max={20} value={minPriorGames} onChange={(event) => setMinPriorGames(Math.min(20, Math.max(1, Number(event.target.value) || 1)))} className="h-8 rounded-md border border-nrl-border bg-nrl-panel px-2.5 text-[10px] text-nrl-text outline-none focus:border-nrl-accent" /></label> : null}
-                  {playerSection === "Attack" && playerAttackPlot === "Stats" && (!isPlayerGameMode || round !== "all") ? (
-                    <div className={`flex shrink-0 flex-col gap-0.5 ${round !== "all" ? "opacity-50" : ""}`}>
-                      <span className="text-[8px] font-semibold uppercase tracking-wide text-nrl-muted">Values</span>
-                      <PillRadio options={["Per game", "Season total"]} value={playerStatsAggregation} onChange={(value) => setPlayerStatsAggregation(value as PlayerStatsAggregation)} disabled={round !== "all"} />
-                    </div>
+                  </label></div>
+<div className="w-22 shrink-0"><Select label="Round" compact value={round} options={roundOptions} onChange={changeRound} disabled={isPlayerVariance} /></div>
+{!isPlayerForm && !isPlayerVsTeam && !isPlayerVariance ? <div className="w-28 shrink-0"><Select label="Show" compact value={isPlayerGameMode ? "Games" : "Player"} options={[{ value: "Player", label: "One per player" }, { value: "Games", label: "One per game" }]} onChange={(value) => setPlayerPlotMode(value === "Games" ? "games" : "players")} disabled={round !== "all"} /></div> : null}
+{playerSection === "Attack" && isPlayerEfficiency ? <VolumeAxisToggle checked={playerEfficiencyShowsVolume} onChange={(checked) => { setPlayerEfficiencyView(checked ? "Volume axis" : "Efficiency"); if (checked) setPlayerEfficiencyStat2("None"); }} /> : null}
+{!isPlayerForm ? <GameWindowButtons value={gameWindow} onChange={(value) => void changeGameWindow(value)} disabled={round !== "all"} /> : null}
+{competition === "cup" ? <CupLeagueFilter cupLeague={playerCupLeague} onCupLeagueChange={setPlayerCupLeague} /> : null}
+{competition === "international" ? <InternationalCompetitionFilter value={internationalCompetition} onChange={(value) => { setInternationalCompetition(value); setRound("all"); }} /> : null}
+{isPlayerForm ? <label className="flex w-24 shrink-0 flex-col gap-0.5"><span className="text-[8px] font-semibold uppercase tracking-wide text-nrl-muted">Min prior games</span><input type="number" min={1} max={20} value={minPriorGames} onChange={(event) => setMinPriorGames(Math.min(20, Math.max(1, Number(event.target.value) || 1)))} className="h-8 rounded-md border border-nrl-border bg-nrl-panel px-2.5 text-[10px] text-nrl-text outline-none focus:border-nrl-accent" /></label> : null}
+{playerSection === "Attack" && playerAttackPlot === "Stats" && (!isPlayerGameMode || round !== "all") ? (
+                    <Select label="Values" compact options={["Per game", "Season total"]} value={playerStatsAggregation} onChange={(value) => setPlayerStatsAggregation(value as PlayerStatsAggregation)} disabled={round !== "all"} />
                   ) : null}
-                </div>
-              ) : null}
+</StatsFilterBar>
+              <div className="plots-chart-card">
+              <PlotSummary title={playerPlotDisplayTitle}>
+                <InfoCircleButton open={playerInfoOpen} onClick={() => setPlayerInfoOpen((current) => !current)} controls="player-plot-info" />
+
+              </PlotSummary>
+
               <div className="relative p-2 sm:p-4">
                 {loading ? (
                   <div className="absolute inset-0 z-20 grid place-items-center bg-nrl-panel">
@@ -3059,17 +2462,27 @@ export function PlotsDashboard({ initialCompetition = "nrl", syncUrl = false, in
                   }</div>
                 </div>
               ) : null}
+            </div>
             </>
           ) : (
             <div className="grid min-h-80 place-items-center p-6 text-center text-sm font-black text-nrl-muted">{playerSection} player plots are next.</div>
           )}
         </section>
       ) : (
-        <section className="overflow-hidden rounded-2xl border border-nrl-border bg-nrl-panel shadow-[0_18px_42px_rgba(0,0,0,0.18)]">
+        <section className="plots-workspace">
           {entity === "Teams" ? (
-            <div className="flex items-end gap-3 border-b border-nrl-border px-4 py-3">
-              <div className="flex min-w-0 flex-1 items-end gap-2 overflow-x-auto [scrollbar-width:thin]">
-                {isTeamStatsComparison || isTeamEfficiency ? (
+            <StatsFilterBar primary={<>{graphTypeFilter}
+{isTeamStatsComparison ? <div className="w-32 shrink-0"><Select label="Stat" compact value={activeTeamXStat} options={teamStatSelectOptions(isTeamDefenceStatsConceded ? TEAM_DEFENCE_CONCEDED_STATS : TEAM_ATTACK_COMPARISON_STATS, canAccessModelPlots)} onChange={(value) => { if (isTeamDefenceStatsConceded) setTeamDefenceXStat(value as TeamDefenceConcededStat); else setTeamAttackXStat(value as TeamAttackComparisonStat); refreshSelectedTeamModelStat(value); }} /></div> : null}
+{isTeamVariance ? <div className="w-32 shrink-0"><Select label="Variance stat" compact value={teamVarianceStat} options={TEAM_ATTACK_COMPARISON_STATS.filter((stat) => !LOCKED_TEAM_STATS.has(stat))} onChange={(value) => setTeamVarianceStat(value as TeamAttackComparisonStat)} /></div> : null}
+{isTeamForm ? <div className="w-28 shrink-0"><Select label="Stat" compact value={teamFormStat} options={[...PLAYER_ATTACK_COMPARISON_STATS]} onChange={(value) => setTeamFormStat(value as PlayerAttackComparisonStat)} /></div> : null}
+{isTeamEfficiency ? <div className="w-28 shrink-0"><Select label="Output stat" compact value={activeTeamEfficiencyOutputMetric} options={[...TEAM_ATTACK_EFFICIENCY_OUTPUT_STATS]} onChange={(value) => isTeamDefenceEfficiency ? setTeamDefenceEfficiencyOutputMetric(value as TeamAttackEfficiencyOutputStat) : setTeamEfficiencyOutputMetric(value as TeamAttackEfficiencyOutputStat)} /></div> : null}
+{isForVsAgainstPlot ? <div className="w-32 shrink-0"><Select label="For stat" compact value={teamForStat} options={[...TEAM_FOR_AGAINST_STATS]} onChange={(value) => setTeamForStat(value as TeamAttackComparisonStat)} /></div> : null}
+{isTeamSharePlot ? <div className="w-24 shrink-0"><Select label="Stat" compact value={teamShareMetric} options={[...TEAM_SHARE_METRICS]} onChange={(value) => setTeamShareMetric(value as TeamShareMetric)} /></div> : null}
+{isTeamStatsComparison ? <div className="w-36 shrink-0"><Select label="Compare with" compact value={activeTeamYStat} options={[{ value: "None", label: "None" }, ...teamStatSelectOptions(isTeamDefenceStatsConceded ? TEAM_DEFENCE_CONCEDED_STATS : TEAM_ATTACK_COMPARISON_STATS, canAccessModelPlots)]} onChange={(value) => { if (isTeamDefenceStatsConceded) setTeamDefenceYStat(value as OptionalTeamDefenceComparisonStat); else setTeamAttackYStat(value as OptionalTeamAttackComparisonStat); refreshSelectedTeamModelStat(value); }} /></div> : null}
+{isTeamPositionHeatmap ? <div ref={setHeatmapControlsSlot} className="contents" /> : null}
+<SeasonSelect value={year.split(",")} options={activeAvailableYears} onChange={(values) => void changeYear(values.join(","))} /></>} open={teamFiltersOpen} onOpenChange={setTeamFiltersOpen} summary={[isDefense ? "Against" : "For", activeTeamYStat !== "None" && `vs ${activeTeamYStat}`, round !== "all" && `Round ${round}`, gameWindow != null && `L${gameWindow}`]} onReset={resetPlotFilters}>
+{isTeamPositionHeatmap ? <div ref={setHeatmapExtraControlsSlot} className="contents" /> : null}
+{isTeamStatsComparison || isTeamEfficiency ? (
                   <div className="w-24 shrink-0">
                     <Select label="Stats" compact value={isDefense ? "Against" : "For"} options={["For", "Against"]} onChange={(value) => {
                       setTeamSection(value === "Against" ? "Defense" : "Attack");
@@ -3078,38 +2491,27 @@ export function PlotsDashboard({ initialCompetition = "nrl", syncUrl = false, in
                     }} />
                   </div>
                 ) : null}
-                {isTeamStatsComparison ? <div className="w-32 shrink-0"><Select label="Stat 1" compact value={activeTeamXStat} options={teamStatSelectOptions(isTeamDefenceStatsConceded ? TEAM_DEFENCE_CONCEDED_STATS : TEAM_ATTACK_COMPARISON_STATS, canAccessModelPlots)} onChange={(value) => { if (isTeamDefenceStatsConceded) setTeamDefenceXStat(value as TeamDefenceConcededStat); else setTeamAttackXStat(value as TeamAttackComparisonStat); refreshSelectedTeamModelStat(value); }} /></div> : null}
-                {isTeamStatsComparison ? <div className="w-36 shrink-0"><Select label="Stat 2" compact value={activeTeamYStat} options={[{ value: "None", label: "Add stat 2" }, ...teamStatSelectOptions(isTeamDefenceStatsConceded ? TEAM_DEFENCE_CONCEDED_STATS : TEAM_ATTACK_COMPARISON_STATS, canAccessModelPlots)]} onChange={(value) => { if (isTeamDefenceStatsConceded) setTeamDefenceYStat(value as OptionalTeamDefenceComparisonStat); else setTeamAttackYStat(value as OptionalTeamAttackComparisonStat); refreshSelectedTeamModelStat(value); }} /></div> : null}
-                {isTeamVariance ? <div className="w-32 shrink-0"><Select label="Variance stat" compact value={teamVarianceStat} options={TEAM_ATTACK_COMPARISON_STATS.filter((stat) => !LOCKED_TEAM_STATS.has(stat))} onChange={(value) => setTeamVarianceStat(value as TeamAttackComparisonStat)} /></div> : null}
-                {isTeamForm ? <div className="w-28 shrink-0"><Select label="Stat 1" compact value={teamFormStat} options={[...PLAYER_ATTACK_COMPARISON_STATS]} onChange={(value) => setTeamFormStat(value as PlayerAttackComparisonStat)} /></div> : null}
-                {isTeamForm ? <div className="w-32 shrink-0"><Select label="Per stat" compact value={teamFormPerStat} options={[{ value: "None", label: "Add per stat" }, ...PLAYER_ATTACK_COMPARISON_STATS]} onChange={(value) => setTeamFormPerStat(value as OptionalPlayerComparisonStat)} /></div> : null}
-                {isTeamForm ? <div className="shrink-0"><span className="mb-0.5 block text-[8px] font-semibold uppercase tracking-wide text-nrl-muted">Form sample</span><PillRadio options={competition === "international" || competition === "origin" ? ["L1", "L3"] : ["L3", "L5"]} value={`L${formWindow}`} onChange={(value) => setFormWindow(Number(value.slice(1)) as FormWindow)} /></div> : null}
-                {isTeamEfficiency ? <div className="w-22 shrink-0"><Select label="Per" compact value={activeTeamEfficiencyBaseMetric} options={[...TEAM_ATTACK_EFFICIENCY_BASE_STATS]} onChange={(value) => isTeamDefenceEfficiency ? setTeamDefenceEfficiencyBaseMetric(value as TeamAttackEfficiencyBaseStat) : setTeamEfficiencyBaseMetric(value as TeamAttackEfficiencyBaseStat)} /></div> : null}
-                {isTeamEfficiency ? <div className="w-28 shrink-0"><Select label="Output stat" compact value={activeTeamEfficiencyOutputMetric} options={[...TEAM_ATTACK_EFFICIENCY_OUTPUT_STATS]} onChange={(value) => isTeamDefenceEfficiency ? setTeamDefenceEfficiencyOutputMetric(value as TeamAttackEfficiencyOutputStat) : setTeamEfficiencyOutputMetric(value as TeamAttackEfficiencyOutputStat)} /></div> : null}
-                {isForVsAgainstPlot ? <div className="w-32 shrink-0"><Select label="For stat" compact value={teamForStat} options={[...TEAM_FOR_AGAINST_STATS]} onChange={(value) => setTeamForStat(value as TeamAttackComparisonStat)} /></div> : null}
-                {isForVsAgainstPlot ? <div className="w-32 shrink-0"><Select label="Against stat" compact value={teamAgainstStat} options={[...TEAM_FOR_AGAINST_STATS]} onChange={(value) => setTeamAgainstStat(value as TeamAttackComparisonStat)} /></div> : null}
-                {isTeamSharePlot ? <div className="w-24 shrink-0"><Select label="Stat" compact value={teamShareMetric} options={[...TEAM_SHARE_METRICS]} onChange={(value) => setTeamShareMetric(value as TeamShareMetric)} /></div> : null}
-                <div className="w-18 shrink-0"><Select label="Season" compact value={year} options={activeAvailableYears} onChange={(value) => void changeYear(value)} /></div>
-                {!isTeamPositionHeatmap ? <div className="w-22 shrink-0"><Select label="Round" compact value={round} options={roundOptions} onChange={changeRound} disabled={isTeamVariance} /></div> : null}
-              </div>
-            </div>
+{isTeamForm ? <div className="w-32 shrink-0"><Select label="Per stat" compact value={teamFormPerStat} options={[{ value: "None", label: "Add per stat" }, ...PLAYER_ATTACK_COMPARISON_STATS]} onChange={(value) => setTeamFormPerStat(value as OptionalPlayerComparisonStat)} /></div> : null}
+{isTeamForm ? <Select label="Form sample" compact options={competition === "international" || competition === "origin" ? ["L1", "L3"] : ["L3", "L5"]} value={`L${formWindow}`} onChange={(value) => setFormWindow(Number(value.slice(1)) as FormWindow)} /> : null}
+{isTeamEfficiency ? <div className="w-22 shrink-0"><Select label="Per" compact value={activeTeamEfficiencyBaseMetric} options={[...TEAM_ATTACK_EFFICIENCY_BASE_STATS]} onChange={(value) => isTeamDefenceEfficiency ? setTeamDefenceEfficiencyBaseMetric(value as TeamAttackEfficiencyBaseStat) : setTeamEfficiencyBaseMetric(value as TeamAttackEfficiencyBaseStat)} /></div> : null}
+{isForVsAgainstPlot ? <div className="w-32 shrink-0"><Select label="Against stat" compact value={teamAgainstStat} options={[...TEAM_FOR_AGAINST_STATS]} onChange={(value) => setTeamAgainstStat(value as TeamAttackComparisonStat)} /></div> : null}
+{!isTeamPositionHeatmap ? <div className="w-22 shrink-0"><Select label="Round" compact value={round} options={roundOptions} onChange={changeRound} disabled={isTeamVariance} /></div> : null}
+{!isTeamPositionHeatmap && (!isOther || isRuckDominancePlot || isForVsAgainstPlot) && !isTeamForm && !isTeamVariance ? <div className="w-28 shrink-0"><Select label="Show" compact value={mode === "season" ? "Team" : "Games"} options={[{ value: "Team", label: "One per team" }, { value: "Games", label: "One per game" }]} onChange={(value) => setMode(value === "Team" ? "season" : "games")} disabled={round !== "all"} /></div> : null}
+{!isTeamPositionHeatmap && mode === "games" && !isTeamForm && !isTeamVariance ? <div className="w-28 shrink-0"><Select label="Team" compact value={selectedTeam} options={teamFilterOptions} onChange={setSelectedTeam} /></div> : null}
+{isTeamAttackEfficiency ? <VolumeAxisToggle checked={teamEfficiencyShowsVolume} onChange={(checked) => setTeamEfficiencyView(checked ? "Volume axis" : "Efficiency")} /> : null}
+{isTeamDefenceEfficiency ? <VolumeAxisToggle checked={teamDefenceEfficiencyShowsVolume} onChange={(checked) => setTeamDefenceEfficiencyView(checked ? "Volume axis" : "Efficiency")} /> : null}
+{!isTeamForm ? <GameWindowButtons value={gameWindow} onChange={(value) => void changeGameWindow(value)} disabled={round !== "all"} /> : null}
+{isTeamForm ? <label className="flex w-24 shrink-0 flex-col gap-0.5"><span className="text-[8px] font-semibold uppercase tracking-wide text-nrl-muted">Min prior games</span><input type="number" min={1} max={20} value={minPriorGames} onChange={(event) => setMinPriorGames(Math.min(20, Math.max(1, Number(event.target.value) || 1)))} className="h-8 rounded-md border border-nrl-border bg-nrl-panel px-2.5 text-[10px] text-nrl-text outline-none focus:border-nrl-accent" /></label> : null}
+{competition === "international" ? <InternationalCompetitionFilter value={internationalCompetition} onChange={(value) => { setInternationalCompetition(value); setRound("all"); }} /> : null}
+</StatsFilterBar>
           ) : null}
 
-          <PlotSummary title={teamPlotDisplayTitle}>
+          <div className="plots-chart-card">
+              <PlotSummary title={teamPlotDisplayTitle}>
             <InfoCircleButton open={teamInfoOpen} onClick={() => setTeamInfoOpen((current) => !current)} controls="team-plot-info" />
-            <FiltersButton open={teamFiltersOpen} onClick={() => setTeamFiltersOpen((current) => !current)} controls="team-plot-filters" />
+
           </PlotSummary>
-          {teamFiltersOpen ? (
-            <div id="team-plot-filters" className="flex items-end gap-3 overflow-x-auto border-b border-nrl-border bg-nrl-panel-2 px-4 py-3 [scrollbar-width:thin]">
-              {!isTeamPositionHeatmap && (!isOther || isRuckDominancePlot || isForVsAgainstPlot) && !isTeamForm && !isTeamVariance ? <div className="w-28 shrink-0"><Select label="Plot points" compact value={mode === "season" ? "Team" : "Games"} options={[{ value: "Team", label: "One per team" }, { value: "Games", label: "One per game" }]} onChange={(value) => setMode(value === "Team" ? "season" : "games")} disabled={round !== "all"} /></div> : null}
-              {!isTeamPositionHeatmap && mode === "games" && !isTeamForm && !isTeamVariance ? <div className="w-28 shrink-0"><Select label="Team" compact value={selectedTeam} options={teamFilterOptions} onChange={setSelectedTeam} /></div> : null}
-              {isTeamAttackEfficiency ? <VolumeAxisToggle checked={teamEfficiencyShowsVolume} onChange={(checked) => setTeamEfficiencyView(checked ? "Volume axis" : "Efficiency")} /> : null}
-              {isTeamDefenceEfficiency ? <VolumeAxisToggle checked={teamDefenceEfficiencyShowsVolume} onChange={(checked) => setTeamDefenceEfficiencyView(checked ? "Volume axis" : "Efficiency")} /> : null}
-              {!isTeamForm ? <GameWindowButtons value={gameWindow} onChange={(value) => void changeGameWindow(value)} disabled={round !== "all"} /> : null}
-              {isTeamForm ? <label className="flex w-24 shrink-0 flex-col gap-0.5"><span className="text-[8px] font-semibold uppercase tracking-wide text-nrl-muted">Min prior games</span><input type="number" min={1} max={20} value={minPriorGames} onChange={(event) => setMinPriorGames(Math.min(20, Math.max(1, Number(event.target.value) || 1)))} className="h-8 rounded-md border border-nrl-border bg-nrl-panel px-2.5 text-[10px] text-nrl-text outline-none focus:border-nrl-accent" /></label> : null}
-              {competition === "international" ? <InternationalCompetitionFilter value={internationalCompetition} onChange={(value) => { setInternationalCompetition(value); setRound("all"); }} /> : null}
-            </div>
-          ) : null}
+
 
           <div className="relative p-2 sm:p-4">
             {loading ? (
@@ -3118,7 +2520,7 @@ export function PlotsDashboard({ initialCompetition = "nrl", syncUrl = false, in
               </div>
             ) : null}
             {isTeamPositionHeatmap ? (
-              <MatchupHeatmap teamLogos={teamLogos} year={year} competition={competition} round={round} roundOptions={roundOptions} gameWindow={gameWindow} initialRows={selectedPlayerSeasonRows} direction={isAttackHeatmap || isTeamAttackEfficiencyHeatmap ? "attack" : "defense"} efficiency={isTeamEfficiencyHeatmap} onRoundChange={changeRound} onDirectionChange={(direction) => {
+              <MatchupHeatmap teamLogos={teamLogos} year={year} competition={competition} round={round} roundOptions={roundOptions} gameWindow={gameWindow} initialRows={selectedPlayerSeasonRows} direction={isAttackHeatmap || isTeamAttackEfficiencyHeatmap ? "attack" : "defense"} efficiency={isTeamEfficiencyHeatmap} controlsContainer={heatmapControlsSlot} extraControlsContainer={heatmapExtraControlsSlot} onRoundChange={changeRound} onDirectionChange={(direction) => {
                 if (direction === "attack") {
                   setTeamSection("Attack");
                   setAttackPlot(isTeamEfficiencyHeatmap ? "Efficiency heatmap" : "Attack heatmap");
@@ -3245,10 +2647,11 @@ export function PlotsDashboard({ initialCompetition = "nrl", syncUrl = false, in
               </>
             )}
           </div> : null}
-        </section>
+        </div>
+</section>
       )}
 
-      <section className="overflow-hidden rounded-2xl border border-nrl-border bg-nrl-panel shadow-[0_18px_42px_rgba(0,0,0,0.18)]">
+      {proTabOpen ? <section className="plots-chart-card plots-pro-chart">
         <div className="flex items-end justify-between gap-3 border-b border-nrl-border px-4 py-3 sm:px-5">
           <div className="min-w-0 flex-1 sm:max-w-80">
             <Select
@@ -3275,9 +2678,9 @@ export function PlotsDashboard({ initialCompetition = "nrl", syncUrl = false, in
 
         {proFiltersOpen ? (
           <div id="pro-plot-filters" className="flex items-end gap-3 overflow-x-auto border-b border-nrl-border bg-nrl-panel-2 px-4 py-3 [scrollbar-width:thin]">
-            <div className="w-28 shrink-0"><Select label="Plot points" compact value={proMode === "season" ? "Team" : "Games"} options={[{ value: "Team", label: "One per team" }, { value: "Games", label: "One per game" }]} onChange={(value) => setProMode(value === "Team" ? "season" : "games")} disabled={proRound !== "all"} /></div>
+            <div className="w-28 shrink-0"><Select label="Show" compact value={proMode === "season" ? "Team" : "Games"} options={[{ value: "Team", label: "One per team" }, { value: "Games", label: "One per game" }]} onChange={(value) => setProMode(value === "Team" ? "season" : "games")} disabled={proRound !== "all"} /></div>
             <GameWindowButtons value={proGameWindow} onChange={changeProGameWindow} disabled={proRound !== "all"} />
-            <div className="w-18 shrink-0"><Select label="Season" compact value={proYear} options={availableYears} onChange={changeProYear} /></div>
+            <SeasonSelect value={proYear.split(",")} options={availableYears} onChange={(values) => changeProYear(values.join(","))} />
           </div>
         ) : null}
 
@@ -3321,7 +2724,7 @@ export function PlotsDashboard({ initialCompetition = "nrl", syncUrl = false, in
             <div><span className="font-black text-nrl-text">Aggregation</span><br />Team mode averages the selected sample for each team. Games mode plots every individual matchup.</div>
           </div>
         ) : null}
-      </section>
+      </section> : null}
     </div>
   );
 }

@@ -13,7 +13,7 @@ import {
   type LineupsProjectionSnapshot,
 } from "@/lib/fantasy/nrl"
 import { fantasyPlayerSlug } from "@/lib/fantasy/player-slug"
-import { loadDraw2026Data } from "@/lib/draw/load-draw-2026"
+import { loadUpcomingDrawData } from "@/lib/draw/load-draw-2026"
 import {
   fetchAvailableYears,
   fetchCasualtyWardForPlayer,
@@ -120,7 +120,7 @@ export default async function FantasyPlayerPage({ params, searchParams }: Fantas
     fetchFantasyCoachPlayersSnapshot(),
     withPlayerPageContextTimeout("lineup projections", fetchLineupsProjectionsByPlayerId(), emptyLineupsProjectionSnapshot(), PLAYER_PAGE_LINEUPS_TIMEOUT_MS),
     withPlayerPageContextTimeout("fantasy projection sigmas", fetchFantasyProjectionSigmas(), []),
-    withPlayerPageContextTimeout("2026 draw", loadDraw2026Data(), null),
+    withPlayerPageContextTimeout("draw", loadUpcomingDrawData(), null),
     withPlayerPageContextTimeout("player image", fetchPlayerImagesForPlayer(selectedPlayer.name), []),
     withPlayerPageContextTimeout("team logos", fetchTeamLogos(), {}),
     withPlayerPageContextTimeout("ownership baseline", fetchLatestFantasyOwnershipBaselineSnapshot(), null),
@@ -147,7 +147,7 @@ export default async function FantasyPlayerPage({ params, searchParams }: Fantas
         />
       </div>
 
-      <PageHeader title={selectedPlayer.name} description="Fantasy projection, price, form and game log." />
+      <PageHeader title={selectedPlayer.name} />
       <FantasyDashboard
         fantasyPlayers={fantasyPlayers}
         fantasyCoachPlayers={fantasyCoachPlayers}

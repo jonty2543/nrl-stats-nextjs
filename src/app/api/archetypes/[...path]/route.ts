@@ -90,12 +90,12 @@ function styleIndexHtml(
         }
 
         html {
-            background-color: #111733 !important;
+            background-color: #0b1a3f !important;
             background-repeat: no-repeat !important;
         }
 
         body {
-            background-color: #111733 !important;
+            background-color: #0b1a3f !important;
             background-repeat: no-repeat !important;
         }
 
@@ -271,7 +271,7 @@ function styleIndexHtml(
             position: absolute;
             inset: 0;
             display: block;
-            background: #111733 !important;
+            background: #0b1a3f !important;
             color-scheme: dark;
             opacity: 0;
             transition: opacity 120ms ease-out;
@@ -308,7 +308,7 @@ function styleIndexHtml(
                     layer.style.setProperty('background-attachment', 'fixed', 'important');
                 });
             } catch (_) {
-                document.documentElement.style.setProperty('background-color', '#111733', 'important');
+                document.documentElement.style.setProperty('background-color', '#0b1a3f', 'important');
             }
         }
         syncArchetypesBackground();
@@ -376,10 +376,10 @@ function stylePlotHtml(html: string): string {
     .replaceAll("#151E3F", "#161c32")
     .replaceAll("#1E2742", "#1e2542")
     .replaceAll("#2A3B6E", "#2a3356")
-    .replaceAll("#f0f0f0", "#111733")
+    .replaceAll("#f0f0f0", "#0b1a3f")
     .replaceAll("#E5ECF6", "#1e2542")
-    .replaceAll('"paper_bgcolor":"#111733"', '"paper_bgcolor":"rgba(0,0,0,0)"')
-    .replaceAll('"plot_bgcolor":"#111733"', '"plot_bgcolor":"rgba(0,0,0,0)"')
+    .replaceAll('"paper_bgcolor":"#0b1a3f"', '"paper_bgcolor":"rgba(0,0,0,0)"')
+    .replaceAll('"plot_bgcolor":"#0b1a3f"', '"plot_bgcolor":"rgba(0,0,0,0)"')
     .replaceAll("#2a3f5f", "#f5f7ff")
     .replaceAll('"gridcolor":"white"', '"gridcolor":"rgba(245,247,255,0.09)"')
     .replaceAll('"zerolinecolor":"white"', '"zerolinecolor":"rgba(245,247,255,0.13)"')
@@ -407,7 +407,7 @@ function stylePlotHtml(html: string): string {
                 html,
                 body,
                 #plotly-wrapper {
-                    background-color: #111733 !important;
+                    background-color: #0b1a3f !important;
                     background-image: none !important;
                     font-family: ${APP_FONT_STACK};
                 }

@@ -1,5 +1,7 @@
 "use client";
 
+import { statAbbreviation } from "@/lib/data/stat-abbreviations";
+import { StatsFilterBar } from "@/components/filters/stats-filter-bar";
 import { DataState } from "@/components/site/ui";
 import { useStatsNavigation } from "@/components/site/use-stats-navigation";
 
@@ -39,6 +41,7 @@ import { OpponentAverageHeatmap } from "@/components/charts/opponent-average-hea
 import { FantasyGameLogTrendBrush } from "@/components/charts/fantasy-game-log-trend-brush";
 import { PillRadio } from "@/components/ui/pill-radio";
 import { Select } from "@/components/ui/select";
+import { SeasonSelect } from "@/components/filters/season-select";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { CompetitionToggle } from "@/components/ui/competition-toggle";
 import { hasProPlotAccess } from "@/lib/access/pro-access";
@@ -199,6 +202,7 @@ interface PersistedPlayerComparisonState {
   statsTablePosition: string;
   statsTableTeam: string;
   statsTableMinGames: string;
+  statsTableMinMinutes?: number;
   statsTableGroupBy: PlayerStatsTableGroupBy;
   statsTableSort: {
     column: PlayerStatsTableSortKey;
@@ -972,9 +976,9 @@ export function PlayerComparison({
   const [statsTablePosition, setStatsTablePosition] = useState("All Positions");
   const [statsTableTeam, setStatsTableTeam] = useState("All Teams");
   const [statsTableMinGames, setStatsTableMinGames] = useState("1+");
+  const [statsTableMinMinutes, setStatsTableMinMinutes] = useState(0);
   const [statsTableGroupBy, setStatsTableGroupBy] = useState<PlayerStatsTableGroupBy>(initialSort === "year" ? "Year + Player" : "Player");
   const [statsTableSearch, setStatsTableSearch] = useState("");
-  const [showMoreStatsFilters, setShowMoreStatsFilters] = useState(false);
   const [statsTableAggregateRows, setStatsTableAggregateRows] = useState<PlayerStatsTableRow[]>(
     () => (initialStatsTable?.rows ?? []).map((row) => ({ ...row, imageRow: null }))
   );
@@ -1187,10 +1191,10 @@ export function PlayerComparison({
   const statsTableRows = useMemo<PlayerStatsTableRow[]>(() => {
     const search = statsTableSearch.toLowerCase().trim();
     return statsTableAggregateRows.filter((row) => {
-      if (!search) return true;
-      return row.name.toLowerCase().includes(search);
+      if (statsTableMinMinutes > 0 && (row.averages["Mins Played"] ?? 0) < statsTableMinMinutes) return false;
+      return !search || row.name.toLowerCase().includes(search);
     });
-  }, [statsTableAggregateRows, statsTableSearch]);
+  }, [statsTableAggregateRows, statsTableSearch, statsTableMinMinutes]);
 
   const statsTableBaseColumns = PLAYER_STATS_TABLE_BASE_COLUMNS.filter((column) => column.key === "name" || column.key === "games");
   const resolveStatsTablePlayerImage = useMemo(() => {
@@ -1351,6 +1355,9 @@ export function PlayerComparison({
       }
       if (typeof saved.statsTablePosition === "string") setStatsTablePosition(saved.statsTablePosition);
       if (typeof saved.statsTableTeam === "string") setStatsTableTeam(saved.statsTableTeam);
+      if (typeof saved.statsTableMinMinutes === "number" && Number.isFinite(saved.statsTableMinMinutes)) {
+        setStatsTableMinMinutes(Math.min(100, Math.max(0, saved.statsTableMinMinutes)));
+      }
       if (STATS_TABLE_MIN_GAMES_OPTIONS.includes(saved.statsTableMinGames as (typeof STATS_TABLE_MIN_GAMES_OPTIONS)[number])) {
         setStatsTableMinGames(saved.statsTableMinGames as (typeof STATS_TABLE_MIN_GAMES_OPTIONS)[number]);
       }
@@ -1480,6 +1487,7 @@ export function PlayerComparison({
       statsTablePosition,
       statsTableTeam,
       statsTableMinGames,
+      statsTableMinMinutes,
       statsTableGroupBy,
       statsTableSort,
       statsTableValueMode,
@@ -1521,6 +1529,7 @@ export function PlayerComparison({
     stat1,
     stat2,
     statsTableMinGames,
+    statsTableMinMinutes,
     statsTableGroupBy,
     statsTablePosition,
     statsTableSort,
@@ -2207,18 +2216,7 @@ export function PlayerComparison({
     [chartPanels]
   );
 
-  const clearPlayerStatsFilters = useCallback(() => {
-    setStatsTableSearch("");
-    setStatsTableTeam("All Teams");
-    setStatsTablePosition("All Positions");
-    setStatsTableMinGames("1+");
-    setStatsTableGroupBy("Player");
-    setStatsTableValueMode("Average");
-    const defaultYear = unlockedYears.includes(DEFAULT_STATS_TABLE_YEAR)
-      ? DEFAULT_STATS_TABLE_YEAR
-      : unlockedYears[0];
-    if (defaultYear) void handleStatsTableYearsChange([defaultYear]);
-  }, [handleStatsTableYearsChange, unlockedYears]);
+
 
   return (
     <div className="player-stats-page space-y-4">
@@ -2230,7 +2228,7 @@ export function PlayerComparison({
           showInternational
           showOrigin
           hideLabel
-          fullWidth
+          className="stats-competition"
           logoOverrides={{
             cup: ["/images/competitions/nsw-cup.png"],
             origin: ["/images/competitions/origin-transparent.png"],
@@ -2265,9 +2263,7 @@ export function PlayerComparison({
       ) : null}
 
       {playersView === "stats" ? (
-        <section className="player-stats-filters border-b border-nrl-border pb-4">
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <label className="min-w-0">
+        <StatsFilterBar primary={<><label className="min-w-0">
               <span className="mb-1 block text-[8px] font-semibold text-nrl-muted">Search player</span>
               <input
                 type="search"
@@ -2277,70 +2273,28 @@ export function PlayerComparison({
                 className="h-11 w-full border border-nrl-border bg-nrl-panel-2 px-3 text-sm text-nrl-text outline-none placeholder:text-nrl-muted/70 focus:border-nrl-accent"
               />
             </label>
-            <Select
-              label="Season"
-              value={statsTableYears[0] ?? activeAvailableYears[0] ?? ""}
-              options={activeAvailableYears}
-              onChange={(value) => void handleStatsTableYearsChange([value])}
-            />
-            <Select
+<SeasonSelect value={statsTableYears} options={activeAvailableYears} onChange={(values) => void handleStatsTableYearsChange(values)} />
+<Select
+              label="Position"
+              value={statsTablePosition}
+              options={statsTablePositionOptions}
+              onChange={setStatsTablePosition}
+            /></>} summary={[statsTableTeam !== "All Teams" && statsTableTeam, statsTableMinGames !== "1+" && `${statsTableMinGames} games`, statsTableMinMinutes > 0 && `${statsTableMinMinutes}+ min`]} onReset={() => { setStatsTableTeam("All Teams"); setStatsTablePosition("All Positions"); setStatsTableMinGames("1+"); setStatsTableMinMinutes(0); setStatsTableSearch(""); }}>
+<Select
               label="Team"
               value={statsTableTeam}
               options={statsTableTeamOptions}
               onChange={setStatsTableTeam}
             />
-            <Select
-              label="Position"
-              value={statsTablePosition}
-              options={statsTablePositionOptions}
-              onChange={setStatsTablePosition}
-            />
-          </div>
-          {showMoreStatsFilters && (
-            <div id="player-stats-more-filters" className="mt-3 grid grid-cols-2 items-end gap-3 lg:grid-cols-4">
-              <div className="col-span-2">
-                <PillRadio
-                  options={["Average", "Total"]}
-                  value={statsTableValueMode}
-                  onChange={(value) => setStatsTableValueMode(value as PlayerStatsTableValueMode)}
-                />
-              </div>
-              <Select
-                label="Group"
-                value={statsTableGroupBy}
-                options={[...PLAYER_STATS_TABLE_GROUP_OPTIONS]}
-                onChange={(value) => {
-                    setStatsTableGroupBy(value as PlayerStatsTableGroupBy);
-                    if (syncUrl && statsTableSort.column === "year" && value !== "Year + Player") navigateStats({ sort: "name", dir: "asc" });
-                  }}
-              />
-              <Select
-                label="Min games"
-                value={statsTableMinGames}
-                options={[...STATS_TABLE_MIN_GAMES_OPTIONS]}
-                onChange={setStatsTableMinGames}
-              />
-            </div>
-          )}
-          <div className="mt-3 grid grid-cols-2 gap-3 sm:flex">
-          <button
-            type="button"
-            onClick={clearPlayerStatsFilters}
-            className="h-11 border border-nrl-accent/45 bg-nrl-accent/10 px-3 text-[10px] font-black uppercase tracking-[0.12em] text-nrl-accent transition-colors hover:bg-nrl-accent hover:text-nrl-bg sm:w-64"
-          >
-            Clear filters
-          </button>
-          <button
-            type="button"
-            aria-expanded={showMoreStatsFilters}
-            aria-controls="player-stats-more-filters"
-            onClick={() => setShowMoreStatsFilters((open) => !open)}
-            className="h-11 border border-nrl-border bg-nrl-panel px-3 text-[10px] font-black uppercase tracking-[0.12em] text-nrl-text transition-colors hover:bg-nrl-panel-2 sm:w-64"
-          >
-            {showMoreStatsFilters ? "Show fewer filters" : "Show more filters"}
-          </button>
-          </div>
-        </section>
+<Select label="Min games" value={statsTableMinGames} options={[...STATS_TABLE_MIN_GAMES_OPTIONS]} onChange={setStatsTableMinGames} />
+<label className="min-w-0">
+              <span className="mb-1 block text-[8px] text-nrl-muted">Min minutes</span>
+              <input type="number" min={0} max={100} step={1} value={statsTableMinMinutes}
+                title="Minimum average minutes played per game"
+                onChange={(event) => setStatsTableMinMinutes(Math.min(100, Math.max(0, Number(event.target.value) || 0)))}
+                className="w-full border border-nrl-border bg-nrl-panel-2 px-3 text-nrl-text outline-none focus:border-nrl-accent" />
+            </label>
+</StatsFilterBar>
       ) : null}
       {playersView === "comparison" && loading && (
         <div className="flex justify-center py-6 md:py-8">
@@ -2358,7 +2312,7 @@ export function PlayerComparison({
       )}
       {playersView === "stats" && statsTableError ? <DataState onRetry={() => setStatsTableRetry((count) => count + 1)}>Player stats could not load.</DataState> : null}
       {playersView === "stats" && PLAYER_STATS_TABLE_ENABLED && (
-        <section className="player-stats-table overflow-hidden border border-nrl-border bg-nrl-panel shadow-[0_18px_42px_rgba(0,0,0,0.18)]">
+        <section className="player-stats-table overflow-hidden rounded-xl border border-nrl-border bg-nrl-panel shadow-[0_18px_42px_rgba(0,0,0,0.18)]">
           <div className="relative h-[396px] overflow-auto pb-3">
             {!statsTableRowsLoading && sortedStatsTableRows.length === 0 ? (
               <div className="pointer-events-none absolute left-0 right-0 top-12 z-[7] flex h-24 items-center justify-center px-4 text-center text-sm font-black text-nrl-accent sm:top-14">
@@ -2401,9 +2355,10 @@ export function PlayerComparison({
                           type="button"
                           onClick={() => toggleStatsTableSort(key)}
                           className="inline-flex w-full cursor-pointer items-center justify-center gap-1 whitespace-nowrap hover:text-nrl-accent"
-                          title={`Sort by ${stat}`}
+                          title={`${stat} — sort`}
+                          aria-label={`Sort by ${stat}`}
                         >
-                          <span>{stat}</span>
+                          <span>{statAbbreviation(stat)}</span>
                           <span aria-hidden="true" className={active ? "text-nrl-accent" : "text-nrl-muted/70"}>
                             {active ? (statsTableSort.direction === "asc" ? "↑" : "↓") : "↕"}
                           </span>
@@ -2482,73 +2437,29 @@ export function PlayerComparison({
       )}
       {playersView === "comparison" ? (
         <>
-      <div className="rounded-lg border border-nrl-border bg-nrl-panel p-4">
-        <div className="mb-4 text-xs font-bold uppercase tracking-wide text-nrl-accent">Player Comparison</div>
-        <div className="grid grid-cols-2 gap-4">
-          <SearchableSelect
+      <StatsFilterBar primary={<><SearchableSelect
             label="Player 1"
             value={player1 || p1PlayerOptions[0] || ""}
             options={player2 !== "None" ? ["None", ...p1PlayerOptions] : p1PlayerOptions}
             onChange={setPlayer1}
           />
-          <SearchableSelect
+<SearchableSelect
             label="Player 2 (Optional)"
             value={player2}
             options={["None", ...p2PlayerOptions]}
             onChange={setPlayer2}
           />
-          <SearchableSelect
+<SearchableSelect
             label="Stat 1"
             value={stat1}
             options={statList}
             onChange={setStat1}
-          />
-          <SearchableSelect
+          /></>} open={analysisFiltersOpen} onOpenChange={setAnalysisFiltersOpen} summary={[selectedYears.join(", "), minutesOverFilter !== "Any" && `Over ${minutesOverFilter}`, minutesUnderFilter !== "Any" && `Under ${minutesUnderFilter}`, stat2 !== "None" && `vs ${stat2}`]} ><SearchableSelect
             label="Stat 2 (Optional)"
             value={stat2}
             options={["None", ...statList]}
             onChange={setStat2}
-          />
-        </div>
-      </div>
-      {competitionData.length > 0 && (
-        <div className="rounded-lg border border-nrl-border bg-nrl-panel p-4">
-          <div className="flex items-center justify-between gap-3">
-            <div className="text-[10px] font-semibold uppercase tracking-wide text-nrl-accent">
-              Filters & Analysis
-            </div>
-            <button
-              type="button"
-              onClick={() => setAnalysisFiltersOpen((open) => !open)}
-              className={`relative inline-grid h-9 w-9 shrink-0 place-items-center rounded-full border transition-colors ${
-                analysisFiltersOpen ||
-                finalsMode !== "Yes" ||
-                minutesOverFilter !== "Any" ||
-                minutesUnderFilter !== "Any" ||
-                player1Position !== "All" ||
-                player2Position !== "All" ||
-                teammate1 !== "None" ||
-                teammate2 !== "None"
-                  ? "border-nrl-accent/60 bg-nrl-accent/10 text-nrl-accent"
-                  : "border-nrl-border bg-nrl-panel-2 text-nrl-muted hover:border-nrl-accent hover:text-nrl-accent"
-              }`}
-              aria-expanded={analysisFiltersOpen}
-              aria-label="Filters"
-            >
-              <span className="flex flex-col gap-0.5" aria-hidden="true">
-                <span className="block h-0.5 w-5 rounded-full bg-current" />
-                <span className="block h-0.5 w-5 rounded-full bg-current" />
-                <span className="block h-0.5 w-5 rounded-full bg-current" />
-              </span>
-            </button>
-          </div>
-
-          {analysisFiltersOpen ? (
-            <div className="mt-4">
-              <div className="text-[10px] font-semibold uppercase tracking-wide text-nrl-muted">
-                Analysis Filters
-              </div>
-              <FilterBar
+          /><div className="stats-filter-wide"><FilterBar
                 years={activeAvailableYears}
                 selectedYears={selectedYears}
                 onYearsChange={handleYearsChange}
@@ -2566,8 +2477,7 @@ export function PlayerComparison({
                 showFinals
                 mobileColumns={2}
               />
-
-              <div className="mt-4 grid grid-cols-2 gap-4 md:grid-cols-3">
+<div className="mt-4 grid grid-cols-2 gap-4 md:grid-cols-3">
                 <Select
                   label="Minutes Over"
                   value={minutesOverFilter}
@@ -2663,11 +2573,9 @@ export function PlayerComparison({
                     />
                   ) : null}
                 </>
-              </div>
-            </div>
-          ) : null}
-
-          <div className={`${analysisFiltersOpen ? "mt-6 border-t border-nrl-border pt-4" : "mt-4"}`}>
+              </div></div></StatsFilterBar>
+      {competitionData.length > 0 && (
+        <div className={`${analysisFiltersOpen ? "mt-6 border-t border-nrl-border pt-4" : "mt-4"}`}>
             <div className="mb-3 flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
               <div>
                 <div className="text-[10px] font-semibold uppercase tracking-wide text-nrl-muted">
@@ -2719,7 +2627,6 @@ export function PlayerComparison({
             </div>
             <ChartPanelGrid panels={filteredChartPanels} unlockAll />
           </div>
-        </div>
       )}
       {competitionData.length > 0 && historyChartPanels.length > 0 && (
         <div className="rounded-lg border border-nrl-border bg-nrl-panel p-4">

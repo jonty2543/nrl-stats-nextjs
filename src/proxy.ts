@@ -24,6 +24,7 @@ const isPublicRoute = createRouteMatcher([
   "/api/stripe/webhook(.*)",
   "/api/admin/rebuild-public-player-stats(.*)",
   "/api/admin/refresh-betting-snapshot",
+  "/api/admin/refresh-stats-cache",
   "/api/admin/capture-fantasy-ownership-snapshot(.*)",
   "/api/archetypes(.*)",
   "/api/chart",

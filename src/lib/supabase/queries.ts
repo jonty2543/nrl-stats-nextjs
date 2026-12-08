@@ -1,6 +1,7 @@
 import { createServerSupabaseClient } from "./client";
 import { unstable_cache } from "next/cache";
 import { cacheDevelopmentQuery } from "@/lib/data/development-query-cache";
+import { cachedLargeData } from "@/lib/data/large-data-cache";
 import { readStatsSnapshot, readStatsSnapshotMetadata, readPlayerStatsSnapshot, readTeammateSnapshot, readStatsAssetsSnapshot, snapshotCoversYears } from "@/lib/data/stats-snapshot";
 import { request as httpsRequest } from "node:https";
 import {
@@ -47,6 +48,31 @@ import {
 const PAGE_SIZE = 1000;
 const DAILY_REVALIDATE_SECONDS = 86400;
 const LIVE_SEASON_STATS_REVALIDATE_SECONDS = 300;
+
+/** Cache a large stats dataset one season at a time (see large-data-cache.ts). */
+async function cachedBySeason<T>(
+  name: string,
+  competition: StatsCompetition,
+  years: string[] | undefined,
+  load: (years?: string[]) => Promise<T[]>,
+): Promise<T[]> {
+  // Origin rows take player photos from the newest selected season, so a season
+  // can't be built on its own. Origin is small enough to cache per selection.
+  if (isOriginCompetition(competition)) {
+    return cachedLargeData([name, competition, years?.length ? [...new Set(years)].sort().join(",") : "all"], () => load(years), {
+      revalidate: includesCurrentBrisbaneYear(years) ? LIVE_SEASON_STATS_REVALIDATE_SECONDS : DAILY_REVALIDATE_SECONDS,
+    });
+  }
+  if (!years?.length) {
+    return cachedLargeData([name, competition, "all"], () => load(undefined), { revalidate: LIVE_SEASON_STATS_REVALIDATE_SECONDS });
+  }
+  const seasons = await Promise.all([...new Set(years)].map((year) => cachedLargeData(
+    [name, competition, year],
+    () => load([year]),
+    { revalidate: includesCurrentBrisbaneYear([year]) ? LIVE_SEASON_STATS_REVALIDATE_SECONDS : DAILY_REVALIDATE_SECONDS },
+  )));
+  return seasons.flat();
+}
 const DIRECT_PLAYER_STATS_TIMEOUT_MS = 2000;
 const DIRECT_CUP_PLAYER_STATS_TIMEOUT_MS = 8000;
 const FALLBACK_CUP_AVAILABLE_YEARS = ["2026", "2025", "2024", "2023"];
@@ -2024,34 +2050,22 @@ async function loadPlayerStats(
   const normalizedArg = normalizedYears.length > 0 ? normalizedYears : undefined;
   const hasLiveSeason = includesCurrentBrisbaneYear(normalizedArg);
   if (isCupCompetition(competition)) {
-    const fetchCup = async () => fetchPlayerStatsFromSupabase(normalizedArg, competition);
-    if (process.env.NODE_ENV !== "production") return fetchCup();
-    return unstable_cache(fetchCup, ["cup-player-stats-v1", key], {
-      revalidate: hasLiveSeason ? LIVE_SEASON_STATS_REVALIDATE_SECONDS : DAILY_REVALIDATE_SECONDS,
-    })();
+    return cachedBySeason("player-stats-v3", competition, normalizedArg, (seasons) => fetchPlayerStatsFromSupabase(seasons, competition));
   }
   if (isInternationalCompetition(competition)) {
-    const fetchInternational = async () => fetchPlayerStatsFromSupabase(normalizedArg, competition);
-    if (process.env.NODE_ENV !== "production") return fetchInternational();
-    return unstable_cache(fetchInternational, ["international-player-stats-v2", key], {
-      revalidate: hasLiveSeason ? LIVE_SEASON_STATS_REVALIDATE_SECONDS : DAILY_REVALIDATE_SECONDS,
-    })();
+    return cachedBySeason("player-stats-v3", competition, normalizedArg, (seasons) => fetchPlayerStatsFromSupabase(seasons, competition));
   }
   if (isOriginCompetition(competition)) {
-    const fetchOrigin = async () => fetchPlayerStatsFromSupabase(normalizedArg, competition);
-    if (process.env.NODE_ENV !== "production") return fetchOrigin();
-    return unstable_cache(fetchOrigin, ["origin-player-stats-v2", key], {
-      revalidate: hasLiveSeason ? LIVE_SEASON_STATS_REVALIDATE_SECONDS : DAILY_REVALIDATE_SECONDS,
-    })();
+    return cachedBySeason("player-stats-v3", competition, normalizedArg, (seasons) => fetchPlayerStatsFromSupabase(seasons, competition));
   }
   const serverCache =
     process.env.NODE_ENV !== "production" || hasLiveSeason
       ? null
-      : await unstable_cache(
-          async () => readPlayerStatsServerCache(normalizedArg),
-          ["player-stats-server-cache-v1", key],
+      : await cachedLargeData(
+          ["player-stats-server-cache-v2", key],
+          () => readPlayerStatsServerCache(normalizedArg),
           { revalidate: DAILY_REVALIDATE_SECONDS }
-        )();
+        );
   const localServerCache =
     process.env.NODE_ENV !== "production"
       ? await readPlayerStatsServerCache(normalizedArg)
@@ -2065,13 +2079,7 @@ async function loadPlayerStats(
     return fetchPlayerStatsFromSupabase(normalizedArg);
   }
 
-  const fetchCached = unstable_cache(
-    async () => fetchPlayerStatsFromSupabase(normalizedArg),
-    ["player-stats-v2", key],
-    { revalidate: hasLiveSeason ? LIVE_SEASON_STATS_REVALIDATE_SECONDS : DAILY_REVALIDATE_SECONDS }
-  );
-
-  return fetchCached();
+  return cachedBySeason("player-stats-v3", "nrl", normalizedArg, (seasons) => fetchPlayerStatsFromSupabase(seasons));
 }
 
 function buildTeamStatsRowsFromMatches(rawMatches: Record<string, unknown>[]): TeamStat[] {
@@ -2348,42 +2356,22 @@ async function loadTeamStats(
   competition: StatsCompetition = "nrl"
 ): Promise<TeamStat[]> {
   const normalizedYears = (years ?? []).filter(Boolean).sort()
-  const key = normalizedYears.length > 0 ? normalizedYears.join(",") : "all"
   const normalizedArg = normalizedYears.length > 0 ? normalizedYears : undefined
-  const hasLiveSeason = includesCurrentBrisbaneYear(normalizedArg)
   if (isCupCompetition(competition)) {
-    const fetchCup = async () => fetchTeamStatsFromSupabase(normalizedArg, competition);
-    if (process.env.NODE_ENV !== "production") return fetchCup();
-    return unstable_cache(fetchCup, ["cup-team-stats-v1", key], {
-      revalidate: hasLiveSeason ? LIVE_SEASON_STATS_REVALIDATE_SECONDS : DAILY_REVALIDATE_SECONDS,
-    })();
+    return cachedBySeason("team-stats-v3", competition, normalizedArg, (seasons) => fetchTeamStatsFromSupabase(seasons, competition));
   }
   if (isInternationalCompetition(competition)) {
-    const fetchInternational = async () => fetchTeamStatsFromSupabase(normalizedArg, competition);
-    if (process.env.NODE_ENV !== "production") return fetchInternational();
-    return unstable_cache(fetchInternational, ["international-team-stats-v1", key], {
-      revalidate: hasLiveSeason ? LIVE_SEASON_STATS_REVALIDATE_SECONDS : DAILY_REVALIDATE_SECONDS,
-    })();
+    return cachedBySeason("team-stats-v3", competition, normalizedArg, (seasons) => fetchTeamStatsFromSupabase(seasons, competition));
   }
   if (isOriginCompetition(competition)) {
-    const fetchOrigin = async () => fetchTeamStatsFromSupabase(normalizedArg, competition);
-    if (process.env.NODE_ENV !== "production") return fetchOrigin();
-    return unstable_cache(fetchOrigin, ["origin-team-stats-v1", key], {
-      revalidate: hasLiveSeason ? LIVE_SEASON_STATS_REVALIDATE_SECONDS : DAILY_REVALIDATE_SECONDS,
-    })();
+    return cachedBySeason("team-stats-v3", competition, normalizedArg, (seasons) => fetchTeamStatsFromSupabase(seasons, competition));
   }
 
   if (process.env.NODE_ENV !== "production") {
     return fetchTeamStatsFromSupabase(normalizedArg)
   }
 
-  const fetchCached = unstable_cache(
-    async () => fetchTeamStatsFromSupabase(normalizedArg),
-    ["team-stats-v2", key],
-    { revalidate: hasLiveSeason ? LIVE_SEASON_STATS_REVALIDATE_SECONDS : DAILY_REVALIDATE_SECONDS }
-  )
-
-  return fetchCached()
+  return cachedBySeason("team-stats-v3", "nrl", normalizedArg, (seasons) => fetchTeamStatsFromSupabase(seasons))
 }
 
 const POST_MATCH_TEAM_METRIC_COLUMNS = [
@@ -2649,11 +2637,11 @@ async function loadTeammateLookupRows(
   const serverCache =
     process.env.NODE_ENV !== "production"
       ? await readPlayerStatsServerCache(normalizedArg)
-      : await unstable_cache(
-          async () => readPlayerStatsServerCache(normalizedArg),
-          ["teammate-server-cache-v1", key],
+      : await cachedLargeData(
+          ["player-stats-server-cache-v2", key],
+          () => readPlayerStatsServerCache(normalizedArg),
           { revalidate: DAILY_REVALIDATE_SECONDS }
-        )();
+        );
 
   if (serverCache) {
     return buildTeammateLookupRows(
@@ -2673,13 +2661,11 @@ async function loadTeammateLookupRows(
     return fetchTeammateLookupRowsFromSupabase(normalizedArg);
   }
 
-  const fetchCached = unstable_cache(
-    async () => fetchTeammateLookupRowsFromSupabase(normalizedArg),
-    ["teammate-lookup-v1", key],
+  return cachedLargeData(
+    ["teammate-lookup-v2", key],
+    () => fetchTeammateLookupRowsFromSupabase(normalizedArg),
     { revalidate: DAILY_REVALIDATE_SECONDS }
   );
-
-  return fetchCached();
 }
 
 async function fetchPlayerStatsForLocalNameAllYearsFromSupabase(
@@ -4795,11 +4781,8 @@ export async function fetchPlayerImagesFromSupabase(): Promise<PlayerImageRecord
   return dedupePlayerImageRows(rows);
 }
 
-const fetchPlayerImagesCached = unstable_cache(
-  async (): Promise<PlayerImageRecord[]> => fetchPlayerImagesFromSupabase(),
-  ["player-images-v4"],
-  { revalidate: 3600 }
-);
+// About 1.8 MB of JSON and growing: compressed so it stays under the Data Cache limit.
+const fetchPlayerImagesCached = () => cachedLargeData(["player-images-v5"], fetchPlayerImagesFromSupabase, { revalidate: 3600 });
 
 export async function fetchPlayerImages(): Promise<PlayerImageRecord[]> {
   const snapshot = await readStatsAssetsSnapshot();

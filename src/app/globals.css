@@ -38,6 +38,7 @@
 :root {
   color-scheme: dark;
   --background: var(--color-nrl-bg);
+  --sticky-background: rgb(11 26 63 / .55);
   --surface-deep: var(--color-nrl-inset);
   --surface: var(--color-nrl-panel);
   --surface-strong: var(--color-nrl-panel-2);
@@ -243,4 +244,16 @@ svg image[data-team-logo="rabbitohs"] {
 .cl-card {
   background: #161c32 !important;
   border: 1px solid #2a3356 !important;
+}
+
+/* Flowing waves as a faded, fixed backdrop across the app (as on Short Side NBA). */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: url("/landing-waves.svg") center / cover no-repeat;
+  opacity: .22;
+  filter: brightness(.85);
+  pointer-events: none;
 }

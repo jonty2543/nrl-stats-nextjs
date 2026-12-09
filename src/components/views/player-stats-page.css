@@ -37,9 +37,16 @@
 }
 
 :is(.player-stats-table, .team-stats-table) :is(th, td) {
-  background: var(--background);
+  background: transparent;
   border-right: 0;
   box-shadow: none;
+}
+
+/* Sticky header and identity cells frost over the wave backdrop as rows scroll beneath. */
+.player-stats-table :is(th, td:first-child:not([colspan])),
+.team-stats-table :is(th, .team-stats-identity) {
+  background: var(--sticky-background);
+  backdrop-filter: blur(16px);
 }
 
 :is(.player-stats-table, .team-stats-table) :is(thead th, tbody tr) {
@@ -47,7 +54,7 @@
 }
 
 :is(.player-stats-table, .team-stats-table) tbody tr:hover > td {
-  background: color-mix(in srgb, var(--background) 96%, var(--foreground));
+  background-image: linear-gradient(color-mix(in srgb, var(--foreground) 4%, transparent), color-mix(in srgb, var(--foreground) 4%, transparent));
 }
 
 .player-stats-table :is(th, td):first-child,

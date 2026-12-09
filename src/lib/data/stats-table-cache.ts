@@ -143,7 +143,14 @@ function finalizeValues(target: CachedAggregateValues, statKeys: readonly string
       ? (target.totals["All Runs"] ?? 0) > 0 ? (target.totals.Passes ?? 0) / (target.totals["All Runs"] ?? 0) : null
       : count > 0 ? (target.totals[stat] ?? 0) / count : null;
     if (count === 0) target.totals[stat] = null;
+    // Three decimals is more than the table shows and keeps the payload small.
+    target.averages[stat] = roundValue(target.averages[stat]);
+    target.totals[stat] = roundValue(target.totals[stat]);
   }
+}
+
+function roundValue(value: number | null | undefined): number | null {
+  return value == null || !Number.isFinite(value) ? null : Math.round(value * 1000) / 1000;
 }
 
 function pickPrimary(values: Map<string, number>, fallback: string | null): string | null {

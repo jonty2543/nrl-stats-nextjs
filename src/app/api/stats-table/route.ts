@@ -3,9 +3,12 @@ import { auth } from "@clerk/nextjs/server";
 import { getServerProPlotAccess } from "@/lib/access/pro-access-server";
 import { isAccessibleSeason } from "@/lib/access/season-access";
 import {
+  fetchPlayerImages,
   fetchPlayerStats,
   fetchTeamStats,
 } from "@/lib/supabase/queries";
+import { isPublicStatsRequest, SHARED_DATA_CACHE } from "@/lib/data/cdn-cache";
+import { resolvePlayerImage, slimPlayerImage } from "@/lib/data/player-image-resolve";
 import {
   buildStatsTableCache,
   readStatsTableCache,
@@ -63,16 +66,23 @@ export async function GET(request: NextRequest) {
     const startedAt = performance.now();
     const searchParams = request.nextUrl.searchParams;
     const dataset = searchParams.get("dataset");
-    const { userId } = await auth();
-    const canAccessProSeason = await getServerProPlotAccess(userId);
     const requestedCompetition = searchParams.get("competition");
     const competition = requestedCompetition === "cup" || requestedCompetition === "international" || requestedCompetition === "origin"
       ? requestedCompetition
       : "nrl";
-    if (competition !== "nrl" && !canAccessProSeason) {
-      return NextResponse.json({ error: "These competition stats require Pro or Premium access" }, { status: 403 });
+    // Public NRL seasons are the same for everyone: skip the account lookup and let the CDN cache them.
+    const requestedYears = parseYears(searchParams.get("years"));
+    const isPublic = isPublicStatsRequest(competition, requestedYears);
+    let allowedYears = requestedYears;
+    if (!isPublic) {
+      const { userId } = await auth();
+      const canAccessProSeason = await getServerProPlotAccess(userId);
+      if (competition !== "nrl" && !canAccessProSeason) {
+        return NextResponse.json({ error: "These competition stats require Pro or Premium access" }, { status: 403 });
+      }
+      allowedYears = await allowedYearsForRequest(request, canAccessProSeason);
     }
-    const allowedYears = await allowedYearsForRequest(request, canAccessProSeason);
+    const cacheHeaders: Record<string, string> = isPublic ? SHARED_DATA_CACHE : { "Cache-Control": "private, no-store" };
     const includesLiveSeason = allowedYears.includes(currentBrisbaneYear());
 
     if (allowedYears.length === 0) {
@@ -115,10 +125,13 @@ export async function GET(request: NextRequest) {
         responseSource = "fallback";
       }
 
+      // Attach each player's image so the page needn't ship the whole image list.
+      const images = await fetchPlayerImages();
       const response = NextResponse.json({
         ...result,
+        rows: result.rows.map((row) => ({ ...row, imageRow: slimPlayerImage(resolvePlayerImage(row.name, null, images)) })),
         source: responseSource,
-      } satisfies StatsTableApiResponse<PlayerStatsTableAggregateRow>);
+      } satisfies StatsTableApiResponse<PlayerStatsTableAggregateRow>, { headers: cacheHeaders });
       response.headers.set("x-stats-table-ms", String(Math.round(performance.now() - startedAt)));
       return response;
     }
@@ -143,7 +156,7 @@ export async function GET(request: NextRequest) {
       const response = NextResponse.json({
         ...result,
         source: responseSource,
-      } satisfies StatsTableApiResponse<TeamStatsTableAggregateRow>);
+      } satisfies StatsTableApiResponse<TeamStatsTableAggregateRow>, { headers: cacheHeaders });
       response.headers.set("x-stats-table-ms", String(Math.round(performance.now() - startedAt)));
       return response;
     }

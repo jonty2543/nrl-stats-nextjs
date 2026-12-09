@@ -51,7 +51,7 @@ export interface CompareResult {
   p1Percentiles: PercentileResult[];
   p2Percentiles: PercentileResult[];
   resolved: { player1: string; player2: string };
-  /** Image records that could match the players shown (same surname), so the page needn't embed them all. */
+  /** Image records that could match the players shown (same first initial and surname), so the page needn't embed them all. */
   images: PlayerImageRecord[];
 }
 
@@ -143,14 +143,15 @@ function primaryPosition(rows: PlayerStat[]): string | null {
   return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
 }
 
-function surname(value: string): string {
+/** First initial plus surname: the loosest match the view's image resolver accepts. */
+function imageNameKey(value: string): string {
   const parts = value.toLowerCase().replace(/[^a-z0-9 ]/g, "").split(" ").filter(Boolean);
-  return parts[parts.length - 1] ?? "";
+  return parts.length === 0 ? "" : `${parts[0][0]} ${parts[parts.length - 1]}`;
 }
 
 export function imagesForPlayers(images: PlayerImageRecord[], names: Iterable<string>): PlayerImageRecord[] {
-  const surnames = new Set([...names].map(surname).filter(Boolean));
-  return images.filter((image) => surnames.has(surname(image.player ?? "")));
+  const keys = new Set([...names].map(imageNameKey).filter(Boolean));
+  return images.filter((image) => keys.has(imageNameKey(image.player ?? "")));
 }
 
 /** Mirrors the Compare view's client pipeline, from season rows to the values it shows. */

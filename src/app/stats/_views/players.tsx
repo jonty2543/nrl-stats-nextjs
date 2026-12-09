@@ -2,9 +2,11 @@ import type { StatsUrlState } from "@/lib/site/stats-url";
 import { auth } from "@clerk/nextjs/server";
 import { fetchAvailableYears, fetchPlayerImages, fetchPlayerStats, fetchTeamLogos } from "@/lib/supabase/queries";
 import { PlayerComparison } from "@/components/views/player-comparison";
+import { imagesForPlayers } from "@/lib/data/compare";
 import { getServerProPlotAccess } from "@/lib/access/pro-access-server";
 import { isAccessibleSeason } from "@/lib/access/season-access";
 import { buildStatsTableCache, selectPlayerStatsTableRows } from "@/lib/data/stats-table-cache";
+import { isPublicStatsRequest } from "@/lib/data/cdn-cache";
 
 const DEFAULT_STATS_TABLE_YEAR = "2026";
 
@@ -56,7 +58,9 @@ export async function PlayersView({ state, comparisonMode = false }: { state: St
     ? [DEFAULT_STATS_TABLE_YEAR]
     : defaultRecentYears(yearPool);
   // Only the NRL stats table is built here; Compare gets its numbers from /api/stats/compare.
-  const initialDataPromise = initialYears.length > 0 && !comparisonMode && competition === "nrl"
+  // Public seasons load the table from the CDN-cached /api/stats-table after first paint (like NBA).
+  const embedTable = initialYears.length > 0 && !comparisonMode && competition === "nrl" && !isPublicStatsRequest(competition, initialYears);
+  const initialDataPromise = embedTable
     ? fetchPlayerStats(initialYears, competition)
     : Promise.resolve([]);
   const [playerImages, teamLogos, initialData, cupAvailableYears, internationalAvailableYears, originAvailableYears] = await Promise.all([
@@ -68,7 +72,7 @@ export async function PlayersView({ state, comparisonMode = false }: { state: St
     originAvailableYearsPromise,
   ]);
   const initialStatsTable =
-    initialYears.length > 0
+    embedTable
       ? {
           ...selectPlayerStatsTableRows(buildStatsTableCache(initialData, []), {
             years: initialYears,
@@ -80,6 +84,9 @@ export async function PlayersView({ state, comparisonMode = false }: { state: St
           source: "fallback" as const,
         }
       : undefined;
+  // Ship images only for players in the table (the full list is ~2,400 records).
+  // /api/stats-table attaches each row's image, so only an embedded table needs images here.
+  const tableImages = initialStatsTable ? imagesForPlayers(playerImages, initialStatsTable.rows.map((row) => row.name)) : [];
 
   return (
     <PlayerComparison
@@ -93,7 +100,7 @@ export async function PlayersView({ state, comparisonMode = false }: { state: St
       initialStatsTable={comparisonMode || competition !== "nrl" ? undefined : initialStatsTable}
       initialStatsTableQueryKey={statsTableQueryKey(initialYears)}
       // Compare gets images for the players it shows from /api/stats/compare.
-      playerImages={comparisonMode ? [] : playerImages}
+      playerImages={comparisonMode ? [] : tableImages}
       teamLogos={teamLogos}
       availableYears={availableYears}
       cupAvailableYears={cupAvailableYears}

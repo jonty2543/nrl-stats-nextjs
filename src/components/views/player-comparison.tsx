@@ -47,6 +47,7 @@ import { CompetitionToggle } from "@/components/ui/competition-toggle";
 import { hasProPlotAccess } from "@/lib/access/pro-access";
 import { isAccessibleSeason } from "@/lib/access/season-access";
 import { compareQuery, type CompareRequest, type CompareResult } from "@/lib/data/compare";
+import { resolvePlayerImage } from "@/lib/data/player-image-resolve";
 
 interface PlayerComparisonProps {
   initialCompetition?: StatsCompetition;
@@ -183,6 +184,7 @@ const MINUTES_FILTER_OPTIONS = [
 ] as const;
 const FINALS_MODE_OPTIONS = ["Yes", "No"] as const;
 const EMPTY_PLAYER_ROWS: PlayerStat[] = [];
+const STATS_TABLE_RENDER_STEP = 40;
 const EMPTY_STRINGS: string[] = [];
 const compareCache = new Map<string, CompareResult>();
 type StatsCompetition = "nrl" | "cup" | "international" | "origin";
@@ -401,62 +403,7 @@ function buildPlayerImageCandidates(imageRow: PlayerImageRecord | null): string[
   return out;
 }
 
-export function resolvePlayerImage(
-  playerName: string,
-  teamHint: string | null,
-  rows: PlayerImageRecord[]
-): PlayerImageRecord | null {
-  if (!playerName) return null;
-  const targetNorm = normalisePersonName(playerName);
-  const targetParsed = parsePersonName(playerName);
-  const teamNorm = teamHint ? normalisePersonName(teamHint) : "";
-
-  const candidates = rows.filter((row) => {
-    const rowName = row.player ?? "";
-    if (!rowName) return false;
-    const rowNorm = normalisePersonName(rowName);
-    if (rowNorm === targetNorm) return true;
-    const parsed = parsePersonName(rowName);
-    return (
-      parsed.last &&
-      parsed.last === targetParsed.last &&
-      parsed.first[0] &&
-      parsed.first[0] === targetParsed.first[0]
-    );
-  });
-
-  if (candidates.length === 0) return null;
-
-  const sorted = [...candidates].sort((a, b) => {
-    if (!teamNorm) {
-      const aImg = Boolean(a.cached_body_image || a.cached_head_image || a.body_image || a.head_image);
-      const bImg = Boolean(b.cached_body_image || b.cached_head_image || b.body_image || b.head_image);
-      if (aImg !== bImg) return aImg ? -1 : 1;
-
-      const aDate = a.last_seen_match_date ?? "";
-      const bDate = b.last_seen_match_date ?? "";
-      if (aDate !== bDate) return bDate.localeCompare(aDate);
-    }
-
-    const aTeamMatch = teamNorm && a.team ? normalisePersonName(a.team) === teamNorm : false;
-    const bTeamMatch = teamNorm && b.team ? normalisePersonName(b.team) === teamNorm : false;
-    if (aTeamMatch !== bTeamMatch) return aTeamMatch ? -1 : 1;
-
-    const aHasBody = Boolean(a.cached_body_image || a.body_image);
-    const bHasBody = Boolean(b.cached_body_image || b.body_image);
-    if (aHasBody !== bHasBody) return aHasBody ? -1 : 1;
-
-    const aImg = Boolean(a.cached_body_image || a.cached_head_image || a.body_image || a.head_image);
-    const bImg = Boolean(b.cached_body_image || b.cached_head_image || b.body_image || b.head_image);
-    if (aImg !== bImg) return aImg ? -1 : 1;
-
-    const aDate = a.last_seen_match_date ?? "";
-    const bDate = b.last_seen_match_date ?? "";
-    return bDate.localeCompare(aDate);
-  });
-
-  return sorted[0] ?? null;
-}
+export { resolvePlayerImage };
 
 export function primaryTeamForRows(rows: PlayerStat[]): string | null {
   if (rows.length === 0) return null;
@@ -992,7 +939,7 @@ export function PlayerComparison({
   });
   const [statsTableError, setStatsTableError] = useState(false);
   const [statsTableRetry, setStatsTableRetry] = useState(0);
-  const [statsTableRowsLoading, setStatsTableRowsLoading] = useState(false);
+  const [statsTableRowsLoading, setStatsTableRowsLoading] = useState(!initialStatsTable && !comparisonMode);
   const urlSort: { column: PlayerStatsTableSortKey; direction: "asc" | "desc" } = {
     column: initialSort && (["year", "team", "games", "name", "position", ...PLAYER_STATS.map((stat) => `stat:${stat}`)] as string[]).includes(initialSort)
       ? initialSort as PlayerStatsTableSortKey : "stat:Fantasy",
@@ -1315,14 +1262,14 @@ export function PlayerComparison({
     fetch(`/api/stats-table?${queryKey}`, { signal: controller.signal })
       .then(async (res) => {
         if (!res.ok) throw new Error("Failed to fetch stats table");
-        return (await res.json()) as StatsTableApiResponse<Omit<PlayerStatsTableRow, "imageRow">>;
+        return (await res.json()) as StatsTableApiResponse<Omit<PlayerStatsTableRow, "imageRow"> & { imageRow?: PlayerImageRecord | null }>;
       })
       .then((data) => {
         setStatsTableFilterOptions(data.filterOptions);
         setStatsTableAggregateRows(
           data.rows.map((row) => ({
             ...row,
-            imageRow: resolveStatsTablePlayerImage(row.name),
+            imageRow: row.imageRow !== undefined ? row.imageRow : resolveStatsTablePlayerImage(row.name),
           }))
         );
       })
@@ -1350,6 +1297,7 @@ export function PlayerComparison({
     playersView,
   ]);
 
+  const [statsTableRenderCount, setStatsTableRenderCount] = useState(STATS_TABLE_RENDER_STEP);
   const sortedStatsTableRows = useMemo(() => {
     const getSortValue = (row: PlayerStatsTableRow): number | string | null => {
       if (statsTableSort.column === "year") return row.year;
@@ -2388,7 +2336,16 @@ export function PlayerComparison({
       {playersView === "stats" && statsTableError ? <DataState onRetry={() => setStatsTableRetry((count) => count + 1)}>Player stats could not load.</DataState> : null}
       {playersView === "stats" && PLAYER_STATS_TABLE_ENABLED && (
         <section className="player-stats-table overflow-hidden rounded-xl border border-nrl-border bg-nrl-panel shadow-[0_18px_42px_rgba(0,0,0,0.18)]">
-          <div className="relative h-[396px] overflow-auto pb-3">
+          <div
+            className="relative h-[396px] overflow-auto pb-3"
+            onScroll={(event) => {
+              // Render rows as the table scrolls instead of putting every player in the page at once.
+              const el = event.currentTarget;
+              if (statsTableRenderCount < sortedStatsTableRows.length && el.scrollTop + el.clientHeight > el.scrollHeight - 400) {
+                setStatsTableRenderCount((count) => count + STATS_TABLE_RENDER_STEP);
+              }
+            }}
+          >
             {!statsTableRowsLoading && sortedStatsTableRows.length === 0 ? (
               <div className="pointer-events-none absolute left-0 right-0 top-12 z-[7] flex h-24 items-center justify-center px-4 text-center text-sm font-black text-nrl-accent sm:top-14">
                 No players match the selected filters.
@@ -2450,7 +2407,7 @@ export function PlayerComparison({
                   </tr>
                 ) : (
                   <>
-                    {sortedStatsTableRows.map((row, index) => {
+                    {sortedStatsTableRows.slice(0, statsTableRenderCount).map((row, index) => {
                       const pinnedGroupLabel = statsTablePinnedGroupLabel(row, statsTableGroupBy);
                       const profileHref = `/stats/player/${playerSlug(row.name)}${competition !== "nrl" ? `?competition=${competition}` : ""}`;
                       return (

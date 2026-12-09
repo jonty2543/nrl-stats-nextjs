@@ -1,6 +1,6 @@
 import type { StatsUrlState } from "@/lib/site/stats-url";
 import { auth } from "@clerk/nextjs/server";
-import { fetchAvailableYears, fetchTeamLogos, fetchTeamStats } from "@/lib/supabase/queries";
+import { fetchAvailableYears, fetchTeamLogos } from "@/lib/supabase/queries";
 import { TeamComparison } from "@/components/views/team-comparison";
 import { getServerProPlotAccess } from "@/lib/access/pro-access-server";
 import { isAccessibleSeason } from "@/lib/access/season-access";
@@ -31,7 +31,6 @@ export async function TeamsView({ state, comparisonMode = false }: { state: Stat
   );
   const yearPool = unlockedYears.length > 0 ? unlockedYears : competitionYears.slice(0, 1);
   const initialYears = season && season.split(",").every((year) => yearPool.includes(year)) ? season.split(",") : defaultRecentYears(yearPool);
-  const initialData = initialYears.length > 0 ? await fetchTeamStats(initialYears, competition) : [];
 
   return (
     <TeamComparison
@@ -40,7 +39,8 @@ export async function TeamsView({ state, comparisonMode = false }: { state: Stat
       initialSortDirection={state.dir}
       comparisonMode={comparisonMode}
       syncUrl
-      initialData={initialData}
+      // The table and comparison come from /api/stats/teams, keeping game rows out of the HTML.
+      initialData={[]}
       availableYears={availableYears}
       cupAvailableYears={cupAvailableYears}
       internationalAvailableYears={internationalAvailableYears.length > 0 ? internationalAvailableYears : ["2025"]}

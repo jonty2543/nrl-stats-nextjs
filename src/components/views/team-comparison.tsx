@@ -30,6 +30,19 @@ import { hasProPlotAccess } from "@/lib/access/pro-access";
 import { isAccessibleSeason } from "@/lib/access/season-access";
 import { resolveTeamLogoUrl } from "@/components/views/player-comparison";
 import { CompetitionToggle } from "@/components/ui/competition-toggle";
+import {
+  INTERNATIONAL_COMPETITIONS,
+  buildAgainstTeamStats,
+  filterTeamRowsByFinals,
+  filterTeamRowsByYear,
+  matchesInternationalCompetition,
+  teamCompareQuery,
+  teamTableQuery,
+  toFiniteNumber,
+  averageNumbers,
+  type TeamCompareResult,
+  type TeamTableResult,
+} from "@/lib/data/team-stats-view";
 
 interface TeamComparisonProps {
   initialCompetition?: StatsCompetition;
@@ -81,85 +94,43 @@ const TEAM_STATS_TABLE_YEAR_COLUMN: { key: TeamStatsTableSortKey; label: string;
 
 const DEFAULT_TEAM_1_CANDIDATES = ["Broncos", "Brisbane Broncos"];
 const DEFAULT_TEAM_2_CANDIDATES = ["Storm", "Melbourne Storm"];
+const EMPTY_TEAM_ROWS: TeamStat[] = [];
+const EMPTY_STRINGS: string[] = [];
+const statsResultCache = new Map<string, unknown>();
 
-const INTERNATIONAL_COMPETITIONS = [
-  { value: "All Internationals", label: "All", id: null },
-  { value: "Pacific Championships", label: "Pacific Champs", id: 195 },
-  { value: "RLWC", label: "RLWC", id: 131 },
-  { value: "International", label: "International", id: 133 },
-] as const;
-
-function matchesInternationalCompetition(row: TeamStat, selection: string): boolean {
-  const option = INTERNATIONAL_COMPETITIONS.find((item) => item.value === selection);
-  return option?.id == null || Number(row.competition_id) === option.id;
-}
-
-function toFiniteNumber(value: unknown): number | null {
-  if (typeof value === "number") {
-    return Number.isFinite(value) ? value : null;
-  }
-  if (typeof value === "string") {
-    const cleaned = value
-      .trim()
-      .replace(/,/g, "")
-      .replace(/%$/, "")
-      .replace(/s$/, "");
-    if (!cleaned || cleaned === "-") return null;
-    const n = Number(cleaned);
-    return Number.isFinite(n) ? n : null;
-  }
-  return null;
-}
-
-function averageNumbers(values: Array<number | null>): number | null {
-  const valid = values.filter((value): value is number => value !== null && Number.isFinite(value));
-  if (valid.length === 0) return null;
-  return valid.reduce((sum, value) => sum + value, 0) / valid.length;
+/** Fetches a cached /api/stats/teams result, keeping the last one on screen while the next loads. */
+function useTeamStatsResult<T>(key: string | null) {
+  const [results, setResults] = useState<Record<string, T>>({});
+  const [failedKey, setFailedKey] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const current = key ? results[key] ?? (statsResultCache.get(key) as T | undefined) : undefined;
+  const [shown, setShown] = useState<T | null>(null);
+  if (current && current !== shown) setShown(current);
+  useEffect(() => {
+    if (!key || statsResultCache.has(key)) return;
+    const controller = new AbortController();
+    fetch(`/api/stats/teams?${key}`, { signal: controller.signal })
+      .then((res) => (res.ok ? (res.json() as Promise<T>) : Promise.reject(new Error(`teams ${res.status}`))))
+      .then((result) => {
+        statsResultCache.set(key, result);
+        setResults((prev) => ({ ...prev, [key]: result }));
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setFailedKey(key);
+      });
+    return () => controller.abort();
+  }, [attempt, key]);
+  return {
+    current,
+    shown,
+    failed: key !== null && failedKey === key && !current,
+    retry: () => { setFailedKey(null); setAttempt((count) => count + 1); },
+  };
 }
 
 function formatTableNumber(value: number | null, digits = 1): string {
   if (value === null || !Number.isFinite(value)) return "-";
   return Number.isInteger(value) ? String(value) : value.toFixed(digits);
-}
-
-function isFinalsGame(row: TeamStat): boolean {
-  if (row.Round >= 28) return true;
-  const roundLabel = (row.Round_Label ?? "").toString().toUpperCase();
-  return roundLabel === "GF" || roundLabel.startsWith("FW") || roundLabel.includes("FINAL");
-}
-
-function filterTeamRowsByYear(rows: TeamStat[], years: string[]): TeamStat[] {
-  if (years.length === 0) return rows;
-  const set = new Set(years);
-  return rows.filter((row) => set.has(row.Year));
-}
-
-function filterTeamRowsByFinals(rows: TeamStat[], mode: "Yes" | "No"): TeamStat[] {
-  if (mode === "Yes") return rows;
-  return rows.filter((row) => !isFinalsGame(row));
-}
-
-function buildAgainstTeamStats(rows: TeamStat[]): TeamStat[] {
-  const rowsByTeamRound = new Map<string, TeamStat>(
-    rows.map((row) => [`${row.Year}|${row.Round}|${row.Team}`, row])
-  );
-
-  return rows.map((row) => {
-    const opponentRow = row.Opponent
-      ? rowsByTeamRound.get(`${row.Year}|${row.Round}|${row.Opponent}`)
-      : null;
-    const againstRow = {
-      ...row,
-      ...Object.fromEntries(
-        (TEAM_STATS as unknown as string[]).map((stat) => [
-          stat,
-          opponentRow ? (toFiniteNumber(opponentRow[stat]) ?? 0) : 0,
-        ])
-      ),
-    } as TeamStat;
-
-    return againstRow;
-  });
 }
 
 export function TeamComparison({
@@ -341,9 +312,48 @@ export function TeamComparison({
   const [minutesMode, setMinutesMode] = useState("All");
   const [comparisonFiltersOpen, setComparisonFiltersOpen] = useState(false);
 
+  const [team1, setTeam1] = useState("Broncos");
+  const [team2, setTeam2] = useState("Storm");
+  const [team1Perspective, setTeam1Perspective] = useState<TeamPerspective>("For");
+  const [team2Perspective, setTeam2Perspective] = useState<TeamPerspective>("For");
+  const [stat1, setStat1] = useState("Points");
+  const [stat2, setStat2] = useState("All Run Metres");
+
+  // Server-backed Teams (like NBA's /api/stats/teams): the table and the comparison come from
+  // /api/stats/teams, so the browser never downloads seasons of team game rows.
+  const serverTeams = syncUrl;
+  const teamTableKey = useMemo(
+    () => serverTeams && !comparisonMode && teamStatsTableYears.length > 0
+      ? teamTableQuery({ competition, years: teamStatsTableYears, international: internationalCompetition, groupBy: teamStatsTableGroupBy, team: teamStatsTableTeam })
+      : null,
+    [comparisonMode, competition, internationalCompetition, serverTeams, teamStatsTableGroupBy, teamStatsTableTeam, teamStatsTableYears]
+  );
+  const teamCompareKey = useMemo(
+    () => serverTeams && comparisonMode && selectedYears.length > 0
+      ? teamCompareQuery({
+          competition,
+          years: selectedYears,
+          historyYears: unlockedYears.length > 0 ? unlockedYears : selectedYears,
+          international: internationalCompetition,
+          finals: finalsMode === "No" ? "No" : "Yes",
+          team1,
+          perspective1: team1Perspective,
+          team2,
+          perspective2: team2Perspective,
+        })
+      : null,
+    [comparisonMode, competition, finalsMode, internationalCompetition, selectedYears, serverTeams, team1, team1Perspective, team2, team2Perspective, unlockedYears]
+  );
+  const serverTable = useTeamStatsResult<TeamTableResult>(teamTableKey);
+  const serverCompare = useTeamStatsResult<TeamCompareResult>(teamCompareKey);
+  const serverResult = comparisonMode ? serverCompare : serverTable;
+  const viewLoading = serverTeams ? !serverResult.shown && !serverResult.failed : loading;
+  const viewLoadError = serverTeams ? serverResult.failed : loadError;
+  const retryLoad = serverTeams ? serverResult.retry : () => void loadAllUnlockedYears();
+
   const competitionData = useMemo(
-    () => competition === "international" ? allData.filter((row) => matchesInternationalCompetition(row, internationalCompetition)) : allData,
-    [allData, competition, internationalCompetition]
+    () => serverTeams ? EMPTY_TEAM_ROWS : competition === "international" ? allData.filter((row) => matchesInternationalCompetition(row, internationalCompetition)) : allData,
+    [allData, competition, internationalCompetition, serverTeams]
   );
   const dfYear = useMemo(
     () => filterTeamRowsByYear(competitionData, selectedYears),
@@ -366,30 +376,36 @@ export function TeamComparison({
   const teamAgainstDf = useMemo(() => buildAgainstTeamStats(teamDf), [teamDf]);
   const plotTeamAgainstDf = useMemo(() => buildAgainstTeamStats(plotTeamDf), [plotTeamDf]);
 
-  const teamList = useMemo(
+  const localTeamList = useMemo(
     () => [...new Set(teamDf.map((r) => r.Team))].sort(),
     [teamDf]
   );
+  const teamList = serverTeams ? serverCompare.shown?.teamList ?? EMPTY_STRINGS : localTeamList;
 
-  const statList = useMemo(
+  const localStatList = useMemo(
     () =>
       (TEAM_STATS as unknown as string[]).filter((s) =>
         teamDf.some((r) => r[s] !== undefined)
       ),
     [teamDf]
   );
+  const statList = serverTeams ? serverCompare.shown?.statList ?? EMPTY_STRINGS : localStatList;
 
   const teamStatsTableSourceRows = useMemo(
     () => filterTeamRowsByYear(competitionData, teamStatsTableYears),
     [competitionData, teamStatsTableYears]
   );
 
-  const teamStatsTableTeamOptions = useMemo(
+  const localTeamStatsTableTeamOptions = useMemo(
     () => ["All Teams", ...Array.from(new Set(teamStatsTableSourceRows.map((row) => row.Team))).filter(Boolean).sort()],
     [teamStatsTableSourceRows]
   );
+  const teamStatsTableTeamOptions = serverTeams ? serverTable.shown?.teamOptions ?? ["All Teams"] : localTeamStatsTableTeamOptions;
 
   const teamStatsTableRows = useMemo<TeamStatsTableRow[]>(() => {
+    if (serverTeams) {
+      return (serverTable.shown?.rows ?? []).map((row) => ({ ...row, logoUrl: resolveTeamLogoUrl(row.team, teamLogos) }));
+    }
     const filteredRows =
       teamStatsTableTeam === "All Teams"
         ? teamStatsTableSourceRows
@@ -424,7 +440,7 @@ export function TeamComparison({
         totals,
       };
     });
-  }, [teamLogos, teamStatsTableGroupBy, teamStatsTableSourceRows, teamStatsTableTeam]);
+  }, [serverTable.shown, serverTeams, teamLogos, teamStatsTableGroupBy, teamStatsTableSourceRows, teamStatsTableTeam]);
 
   const teamStatsTableBaseColumns = useMemo(
     () =>
@@ -470,12 +486,6 @@ export function TeamComparison({
     }));
   }, [syncUrl, navigateStats, teamStatsTableSort]);
 
-  const [team1, setTeam1] = useState("Broncos");
-  const [team2, setTeam2] = useState("Storm");
-  const [team1Perspective, setTeam1Perspective] = useState<TeamPerspective>("For");
-  const [team2Perspective, setTeam2Perspective] = useState<TeamPerspective>("For");
-  const [stat1, setStat1] = useState("Points");
-  const [stat2, setStat2] = useState("All Run Metres");
 
   useEffect(() => {
     if (teamList.length === 0) return;
@@ -540,7 +550,7 @@ export function TeamComparison({
   }, [teamStatsTableGroupBy, teamStatsTableSort.column]);
 
   useEffect(() => {
-    if (hasBootstrappedFetch.current) return;
+    if (serverTeams || hasBootstrappedFetch.current) return;
     if (initialData.length > 0 || allData.length > 0) {
       hasBootstrappedFetch.current = true;
       return;
@@ -548,7 +558,7 @@ export function TeamComparison({
     if (unlockedYears.length === 0) return;
     hasBootstrappedFetch.current = true;
     void loadAllUnlockedYears();
-  }, [allData.length, initialData.length, loadAllUnlockedYears, unlockedYears.length]);
+  }, [allData.length, initialData.length, loadAllUnlockedYears, serverTeams, unlockedYears.length]);
 
   useEffect(() => {
     const validYears = selectedYears.filter((year) => unlockedYears.includes(year));
@@ -569,14 +579,16 @@ export function TeamComparison({
   }, [handleTeamStatsTableYearsChange, teamStatsTableYears, unlockedYears]);
 
   useEffect(() => {
+    if (serverTeams) return;
     const loadedYears = [...new Set(allData.map((row) => row.Year))];
     const missingUnlockedYear = unlockedYears.some((year) => !loadedYears.includes(year));
     const hasLockedYearLoaded = loadedYears.some((year) => !unlockedYears.includes(year));
     if (!missingUnlockedYear && !hasLockedYearLoaded) return;
     void loadAllUnlockedYears();
-  }, [allData, loadAllUnlockedYears, unlockedYears]);
+  }, [allData, loadAllUnlockedYears, serverTeams, unlockedYears]);
 
   const effectiveT1 = team1 || teamList[0] || "";
+  const hasCompareData = serverTeams ? teamList.length > 0 : competitionData.length > 0;
   const effectiveT1Label = team1Perspective === "Against" ? `${effectiveT1} Against` : effectiveT1;
   const effectiveT2Label = team2Perspective === "Against" ? `${team2} Against` : team2;
   const t1BaseRows = team1Perspective === "Against" ? teamAgainstDf : teamDf;
@@ -584,21 +596,22 @@ export function TeamComparison({
   const t1PlotBaseRows = team1Perspective === "Against" ? plotTeamAgainstDf : plotTeamDf;
   const t2PlotBaseRows = team2Perspective === "Against" ? plotTeamAgainstDf : plotTeamDf;
 
+  const shownTeamCompare = serverCompare.shown;
   const t1Rows = useMemo(
-    () => t1BaseRows.filter((r) => r.Team === effectiveT1),
-    [effectiveT1, t1BaseRows]
+    () => serverTeams ? shownTeamCompare?.t1Rows ?? EMPTY_TEAM_ROWS : t1BaseRows.filter((r) => r.Team === effectiveT1),
+    [effectiveT1, serverTeams, shownTeamCompare, t1BaseRows]
   );
   const t2Rows = useMemo(
-    () => (team2 !== "None" ? t2BaseRows.filter((r) => r.Team === team2) : []),
-    [t2BaseRows, team2]
+    () => serverTeams ? (team2 !== "None" ? shownTeamCompare?.t2Rows ?? EMPTY_TEAM_ROWS : EMPTY_TEAM_ROWS) : (team2 !== "None" ? t2BaseRows.filter((r) => r.Team === team2) : []),
+    [serverTeams, shownTeamCompare, t2BaseRows, team2]
   );
   const t1PlotRows = useMemo(
-    () => t1PlotBaseRows.filter((r) => r.Team === effectiveT1),
-    [effectiveT1, t1PlotBaseRows]
+    () => serverTeams ? shownTeamCompare?.t1PlotRows ?? EMPTY_TEAM_ROWS : t1PlotBaseRows.filter((r) => r.Team === effectiveT1),
+    [effectiveT1, serverTeams, shownTeamCompare, t1PlotBaseRows]
   );
   const t2PlotRows = useMemo(
-    () => (team2 !== "None" ? t2PlotBaseRows.filter((r) => r.Team === team2) : []),
-    [t2PlotBaseRows, team2]
+    () => serverTeams ? (team2 !== "None" ? shownTeamCompare?.t2PlotRows ?? EMPTY_TEAM_ROWS : EMPTY_TEAM_ROWS) : (team2 !== "None" ? t2PlotBaseRows.filter((r) => r.Team === team2) : []),
+    [serverTeams, shownTeamCompare, t2PlotBaseRows, team2]
   );
 
   const statsToShow = useMemo(
@@ -621,6 +634,14 @@ export function TeamComparison({
   }, [effectiveT1Label, effectiveT2Label, t1Rows, team2, t2Rows]);
 
   const percentileResults = useMemo(() => {
+    if (serverTeams) {
+      const pick = (results: TeamCompareResult["t1Percentiles"], entity: string) =>
+        statsToShow.flatMap((stat) => results.filter((r) => r.stat === stat).map((r) => ({ ...r, entity })));
+      return [
+        ...pick(shownTeamCompare?.t1Percentiles ?? [], effectiveT1Label),
+        ...(team2 !== "None" ? pick(shownTeamCompare?.t2Percentiles ?? [], effectiveT2Label) : []),
+      ];
+    }
     const results = computePercentileRanks(
       effectiveT1,
       t1Rows as unknown as PlayerStat[],
@@ -640,7 +661,7 @@ export function TeamComparison({
       );
     }
     return results;
-  }, [effectiveT1, effectiveT1Label, effectiveT2Label, t1Rows, t1BaseRows, t2BaseRows, team2, t2Rows, statsToShow]);
+  }, [effectiveT1, effectiveT1Label, effectiveT2Label, t1Rows, t1BaseRows, t2BaseRows, team2, t2Rows, statsToShow, serverTeams, shownTeamCompare]);
 
   const recentFormResults = useMemo(() => {
     const results = computeRecentForm(effectiveT1Label, t1Rows as unknown as PlayerStat[], statsToShow);
@@ -853,7 +874,7 @@ export function TeamComparison({
       {competition === "international" ? (
         <div className="w-40"><Select label="Competition" value={internationalCompetition} options={INTERNATIONAL_COMPETITIONS.map((option) => ({ value: option.value, label: option.label }))} onChange={setInternationalCompetition} /></div>
       ) : null}
-      {loadError ? <DataState onRetry={() => void loadAllUnlockedYears()}>Team stats could not load.</DataState> : null}
+      {viewLoadError ? <DataState onRetry={retryLoad}>Team stats could not load.</DataState> : null}
       {TEAM_STATS_TABLE_ENABLED && !comparisonMode && (
         <>
           <StatsFilterBar primary={<><SeasonSelect value={teamStatsTableYears} options={activeAvailableYears} onChange={(values) => void handleTeamStatsTableYearsChange(values)} />
@@ -924,7 +945,7 @@ export function TeamComparison({
               <tbody>
                 {sortedTeamStatsTableRows.length === 0 ? (
                   <tr>
-                    <td colSpan={teamStatsTableBaseColumns.length + TEAM_STATS_TABLE_COLUMNS.length} className="h-24 px-3 py-6"><DataState loading={loading} onRetry={() => void loadAllUnlockedYears()}>{loading ? "Loading team stats…" : "No team stats match these filters. Try another season or team."}</DataState></td>
+                    <td colSpan={teamStatsTableBaseColumns.length + TEAM_STATS_TABLE_COLUMNS.length} className="h-24 px-3 py-6"><DataState loading={viewLoading} onRetry={retryLoad}>{viewLoading ? "Loading team stats…" : "No team stats match these filters. Try another season or team."}</DataState></td>
                   </tr>
                 ) : (
                   sortedTeamStatsTableRows.map((row) => (
@@ -997,7 +1018,7 @@ export function TeamComparison({
               showPosition={false}
               showMinutes={false}
             />} filtersOpen={comparisonFiltersOpen} onFiltersOpenChange={setComparisonFiltersOpen} summary={[selectedYears.join(", "), finalsMode !== "Yes" && finalsMode]} />
-      {loading && (
+      {viewLoading && (
         <div className="flex justify-center py-6 md:py-8">
           <span
             aria-label="Loading"
@@ -1006,12 +1027,12 @@ export function TeamComparison({
           />
         </div>
       )}
-      {!loading && competitionData.length === 0 && (
+      {!viewLoading && !viewLoadError && !hasCompareData && (
         <div className="rounded-lg border border-nrl-border bg-nrl-panel p-6 text-center text-nrl-muted">
           <div>No data available for the selected season.</div>
         </div>
       )}
-      {competitionData.length > 0 && (
+      {hasCompareData && (
         <>
           <SummaryPanel
             entities={entities}

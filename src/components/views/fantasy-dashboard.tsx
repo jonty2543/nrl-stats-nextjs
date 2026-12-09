@@ -346,25 +346,6 @@ const PRO_PRICE_LABEL = "$5/month"
 const PRO_UNLOCK_COPY = `Pro ${PRO_PRICE_LABEL}`
 const FANTASY_LOCKED_VALUE_BOX_CLASS =
   "inline-flex h-5 w-12 items-center justify-center rounded border border-nrl-border/60 bg-[#1c2544]/65 text-slate-100"
-type FantasyTourTarget = "top-buys" | "my-team" | "find-value" | "draft-h2h" | "player-list"
-const FANTASY_TOUR_HIGHLIGHT_CLASS = "relative z-[140] ring-2 ring-emerald-300/75 shadow-[0_20px_55px_rgba(0,0,0,0.38)]"
-const FANTASY_TOUR_STEPS: Array<{
-  target: FantasyTourTarget
-  title: string
-  body: string
-}> = [
-  {
-    target: "top-buys",
-    title: "Top 5 Buys",
-    body: "See the top 5 trade targets with the highest overall rating.",
-  },
-  {
-    target: "player-list",
-    title: "Player List",
-    body: "Browse, filter, sort and search all players and see every stat you need to make your trades.",
-  },
-]
-
 interface MajorByeRoundTag {
   round: number
   plays: boolean | null
@@ -3627,9 +3608,6 @@ export function FantasyDashboard({
   const [globalStatVsFantasyPositionFilter, setGlobalStatVsFantasyPositionFilter] = useState("All Positions")
   const [fantasyTemplateMode, setFantasyTemplateMode] = useState<FantasyTemplateMode>("change")
   const [isAllPlayersPending, setIsAllPlayersPending] = useState(false)
-  const [tourStepIndex, setTourStepIndex] = useState<number | null>(null)
-  const [tourTargetRect, setTourTargetRect] = useState<DOMRect | null>(null)
-  const [signedOutGuideNudgeDismissed, setSignedOutGuideNudgeDismissed] = useState(false)
   const [isTradeSuggestorOpen, setIsTradeSuggestorOpen] = useState(false)
   const [tradeScreenshots, setTradeScreenshots] = useState<Record<TradeScreenshotSlot, FantasyTradeScreenshot | null>>({
     starters: null,
@@ -5804,147 +5782,6 @@ export function FantasyDashboard({
     (teammate !== "None" ? 1 : 0) +
     (teammatePosition !== "All" ? 1 : 0)
 
-  const activeTourStep = tourStepIndex == null ? null : FANTASY_TOUR_STEPS[tourStepIndex] ?? null
-  const tourIsOpen = activeTourStep != null
-  const showSignedOutGuideNudge =
-    isAuthLoaded &&
-    !userId &&
-    !signedOutGuideNudgeDismissed &&
-    !tourIsOpen &&
-    showOwnedCards &&
-    showFantasyActions &&
-    !showAllPlayersOnly &&
-    !showFantasyAnalyticsOnly &&
-    fantasyMarketWatch.buys.length > 0
-  const tourPopupStyle = useMemo<CSSProperties>(() => {
-    if (!tourTargetRect || typeof window === "undefined") {
-      return {
-        left: 0,
-        top: 0,
-        width: 0,
-      }
-    }
-
-    const popupWidth = Math.min(360, window.innerWidth - 32)
-    const left = Math.min(
-      Math.max(16, tourTargetRect.left),
-      Math.max(16, window.innerWidth - popupWidth - 16)
-    )
-    const popupHeight = 156
-    const shouldPlaceBelow = activeTourStep?.target !== "player-list"
-    const belowTop = Math.min(window.innerHeight - popupHeight - 16, tourTargetRect.bottom + 16)
-    const top = shouldPlaceBelow
-      ? Math.max(16, belowTop)
-      : Math.max(16, tourTargetRect.top - popupHeight - 16)
-
-    return {
-      left,
-      top,
-      width: popupWidth,
-    }
-  }, [activeTourStep?.target, tourTargetRect])
-
-  const startFantasyTour = () => {
-    setSignedOutGuideNudgeDismissed(true)
-    setTourTargetRect(null)
-    setTourStepIndex(0)
-  }
-
-  const closeFantasyTour = () => {
-    setTourStepIndex(null)
-    setTourTargetRect(null)
-  }
-
-  const showNextTourStep = () => {
-    if (tourStepIndex == null || tourStepIndex >= FANTASY_TOUR_STEPS.length - 1) {
-      closeFantasyTour()
-      return
-    }
-    setTourTargetRect(null)
-    setTourStepIndex(tourStepIndex + 1)
-  }
-
-  const showPreviousTourStep = () => {
-    if (tourStepIndex == null || tourStepIndex <= 0) return
-    setTourTargetRect(null)
-    setTourStepIndex(tourStepIndex - 1)
-  }
-
-  useLayoutEffect(() => {
-    if (!activeTourStep) return
-
-    let trackingFrameId: number | null = null
-    const isTargetComfortablyVisible = (rect: DOMRect) =>
-      rect.top >= 92 && rect.bottom <= window.innerHeight - 132
-
-    const measureTarget = () => {
-      const target = document.querySelector<HTMLElement>(`[data-fantasy-tour="${activeTourStep.target}"]`)
-      if (!target) {
-        setTourTargetRect(null)
-        return
-      }
-
-      const rect = target.getBoundingClientRect()
-      setTourTargetRect(isTargetComfortablyVisible(rect) ? rect : null)
-    }
-
-    const trackTargetDuringScroll = (startedAt: number) => {
-      const target = document.querySelector<HTMLElement>(`[data-fantasy-tour="${activeTourStep.target}"]`)
-      if (!target) {
-        setTourTargetRect(null)
-      } else {
-        const rect = target.getBoundingClientRect()
-        setTourTargetRect(isTargetComfortablyVisible(rect) ? rect : null)
-      }
-      if (window.performance.now() - startedAt < 650) {
-        trackingFrameId = window.requestAnimationFrame(() => trackTargetDuringScroll(startedAt))
-      }
-    }
-
-    const scrollToTarget = () => {
-      const target = document.querySelector<HTMLElement>(`[data-fantasy-tour="${activeTourStep.target}"]`)
-      if (!target) {
-        setTourTargetRect(null)
-        return
-      }
-
-      const rect = target.getBoundingClientRect()
-      if (isTargetComfortablyVisible(rect)) {
-        setTourTargetRect(rect)
-        return
-      }
-
-      setTourTargetRect(null)
-      const targetTop = rect.top + window.scrollY
-      window.scrollTo({
-        top: Math.max(0, targetTop - 220),
-        behavior: "smooth",
-      })
-      trackingFrameId = window.requestAnimationFrame(() => trackTargetDuringScroll(window.performance.now()))
-    }
-
-    scrollToTarget()
-    window.addEventListener("resize", measureTarget)
-    window.addEventListener("scroll", measureTarget, true)
-
-    return () => {
-      if (trackingFrameId != null) window.cancelAnimationFrame(trackingFrameId)
-      window.removeEventListener("resize", measureTarget)
-      window.removeEventListener("scroll", measureTarget, true)
-    }
-  }, [activeTourStep])
-
-  useEffect(() => {
-    if (!tourIsOpen) return
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") closeFantasyTour()
-    }
-
-    window.addEventListener("keydown", handleKeyDown)
-    return () => window.removeEventListener("keydown", handleKeyDown)
-  }, [tourIsOpen])
-
   useEffect(() => {
     setIsGameLogExpanded(false)
   }, [selectedFantasyName])
@@ -6019,42 +5856,10 @@ export function FantasyDashboard({
 
   return (
     <div className={showOwnedCards && showFantasyActions && !showAllPlayersOnly && !showFantasyAnalyticsOnly ? "space-y-3" : "space-y-6"}>
-      {showOwnedCards && showFantasyActions && !showAllPlayersOnly && !showFantasyAnalyticsOnly && fantasyMarketWatch.buys.length > 0 ? (
-        <div className="flex justify-start">
-          <div className="relative">
-            <button
-              type="button"
-              onClick={startFantasyTour}
-              aria-label="Open fantasy guide"
-              title="Open fantasy guide"
-              className="grid h-9 w-9 cursor-pointer place-items-center rounded-full border border-emerald-300/40 bg-emerald-400/12 text-sm font-black lowercase text-emerald-300 transition-colors hover:border-emerald-300/60 hover:bg-emerald-400/18"
-            >
-              i
-            </button>
-            {showSignedOutGuideNudge ? (
-              <div className="absolute left-12 top-1/2 z-30 flex min-h-9 -translate-y-1/2 items-center gap-1.5 whitespace-nowrap rounded-full border border-emerald-300/35 bg-[#10162f] px-3 py-2 text-[10px] font-bold uppercase tracking-[0.12em] text-emerald-300 shadow-[0_12px_32px_rgba(0,0,0,0.34)]">
-                <span className="absolute -left-1.5 top-1/2 h-3 w-3 -translate-y-1/2 rotate-45 border-b border-l border-emerald-300/35 bg-[#10162f]" />
-                <span className="relative z-[1]">Guide</span>
-                <button
-                  type="button"
-                  onClick={() => setSignedOutGuideNudgeDismissed(true)}
-                  aria-label="Dismiss guide prompt"
-                  className="relative z-[1] grid h-5 w-5 shrink-0 cursor-pointer place-items-center rounded-full border border-white/10 text-xs leading-none text-nrl-muted transition-colors hover:text-nrl-text"
-                >
-                  ×
-                </button>
-              </div>
-            ) : null}
-          </div>
-        </div>
-      ) : null}
       <div className="space-y-3">
         {showOwnedCards && showFantasyActions && !showAllPlayersOnly && !showFantasyAnalyticsOnly && fantasyMarketWatch.buys.length > 0 ? (
           <section
-            data-fantasy-tour="top-buys"
-            className={`scroll-mt-24 overflow-hidden rounded-xl border border-nrl-border bg-nrl-panel shadow-[0_18px_40px_rgba(0,0,0,0.22)] ${
-              activeTourStep?.target === "top-buys" ? FANTASY_TOUR_HIGHLIGHT_CLASS : ""
-            }`}
+            className="scroll-mt-24 overflow-hidden rounded-xl border border-nrl-border bg-nrl-panel shadow-[0_18px_40px_rgba(0,0,0,0.22)]"
           >
             <div className="px-3 py-3 sm:px-4">
               <div className="mb-2 text-[11px] font-black uppercase tracking-[0.14em] text-emerald-300">
@@ -6638,10 +6443,7 @@ export function FantasyDashboard({
       {showOwnedCards && !showFantasyAnalyticsOnly ? (
         <Panel
           id="fantasy-all-players"
-          data-fantasy-tour="player-list"
-          className={`scroll-mt-24 rounded-xl border border-nrl-border bg-nrl-panel overflow-hidden ${
-            activeTourStep?.target === "player-list" ? FANTASY_TOUR_HIGHLIGHT_CLASS : ""
-          }`}
+          className="scroll-mt-24 rounded-xl border border-nrl-border bg-nrl-panel overflow-hidden"
         >
           {lineupsProjections?.source === "lineup_unaware" ? (
             <div className="border-b border-nrl-border bg-white/[0.03] px-3 py-2 text-[10px] font-semibold text-nrl-muted sm:text-xs">
@@ -7356,45 +7158,6 @@ export function FantasyDashboard({
             )}
           </VirtualScrollContainer>
         </Panel>
-      ) : null}
-
-      {tourIsOpen && activeTourStep ? (
-        <>
-          <div className="fixed inset-0 z-[130] bg-black/75" onClick={closeFantasyTour} />
-          {tourTargetRect ? (
-            <div
-              className="fixed z-[150] w-[calc(100vw-2rem)] max-w-[360px] rounded-xl border border-emerald-300/35 bg-[#10162f] p-4 text-nrl-text shadow-[0_24px_80px_rgba(0,0,0,0.56)] transition-[left,top] duration-200 ease-out motion-reduce:transition-none"
-              style={tourPopupStyle}
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="fantasy-tour-title"
-            >
-              <h2 id="fantasy-tour-title" className="text-base font-bold text-white">
-                {tourStepIndex == null ? 1 : tourStepIndex + 1}. {activeTourStep.title}
-              </h2>
-              <p className="mt-2 text-xs leading-relaxed text-nrl-muted">
-                {activeTourStep.body}
-              </p>
-              <div className="mt-4 flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={showPreviousTourStep}
-                  disabled={tourStepIndex == null || tourStepIndex === 0}
-                  className="cursor-pointer rounded-md border border-white/10 bg-white/[0.03] px-3 py-2 text-[10px] font-bold uppercase tracking-[0.14em] text-nrl-muted transition-colors hover:border-white/20 hover:text-nrl-text disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  Back
-                </button>
-                <button
-                  type="button"
-                  onClick={showNextTourStep}
-                  className="cursor-pointer rounded-md border border-emerald-300/40 bg-emerald-400/12 px-3 py-2 text-[10px] font-bold uppercase tracking-[0.14em] text-emerald-300 transition-colors hover:border-emerald-300/60 hover:bg-emerald-400/18"
-                >
-                  {tourStepIndex === FANTASY_TOUR_STEPS.length - 1 ? "Done" : "Next"}
-                </button>
-              </div>
-            </div>
-          ) : null}
-        </>
       ) : null}
 
       {showPlayerDetails && selectedFantasyPlayer ? (

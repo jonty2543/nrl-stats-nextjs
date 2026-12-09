@@ -246,13 +246,18 @@ svg image[data-team-logo="rabbitohs"] {
   border: 1px solid #2a3356 !important;
 }
 
-/* Flowing waves as a faded, fixed backdrop across the app (as on Short Side NBA). */
+/* Flowing waves as a faded backdrop that scrolls with the page. Each tile is the waves plus a
+   mirrored copy (one screen tall each), so it repeats down long pages without a seam. */
+body {
+  position: relative;
+}
+
 body::before {
   content: "";
-  position: fixed;
+  position: absolute;
   inset: 0;
   z-index: -1;
-  background: url("/landing-waves.svg") center / cover no-repeat;
+  background: url("/landing-waves-tile.svg") top center / 100% max(200vh, 125vw) repeat-y;
   opacity: .22;
   filter: brightness(.85);
   pointer-events: none;

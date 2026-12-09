@@ -18,6 +18,9 @@ import {
   type TeamShareSourceRow,
 } from "@/lib/data/receipt-share";
 import { buildHalvesPairingPoints, buildPlayerAttackComparisonPoints, buildPlayerAttackPoints, buildPlayerDefencePoints, canonicalPlayerName, PLAYER_ATTACK_COMPARISON_STATS, PLAYER_ATTACK_POSITIONS, PLAYER_ATTACK_STAT_COMPARISON_STATS, PLAYER_BACK_POSITIONS, PLAYER_EFFICIENCY_BASE_METRICS, PLAYER_EFFICIENCY_OUTPUT_METRICS, type HalvesPairingSort, type PlayerAttackComparisonStat, type PlayerAttackPosition, type PlayerEfficiencyBaseMetric, type PlayerEfficiencyOutputMetric, type PlayerGameWindow, type PlayerPlotMode } from "@/lib/data/player-attack";
+import { buildPlayerFormPoints, buildPlayerVariancePoints, forSelectedRound, formAverage, formPositionFromRow, numericStat, populationStandardDeviation, roundNumber, type FormWindow, type OptionalPlayerComparisonStat } from "@/lib/data/player-plot-builders";
+import { EMPTY_PLAYER_PLOT_RESULT, playerPlotQuery, type PlayerPlotRequest, type PlayerPlotResult } from "@/lib/data/player-plot-points";
+import { isPublicStatsRequest } from "@/lib/data/cdn-cache";
 import { buildTeamPostMatchStatPoints, buildXPointsPlotPoints, type PostMatchTeamMetricWithRdr, type TeamPostMatchStatPoint } from "@/lib/data/post-match-team-metrics";
 import type { QuadrantLabels, TeamQuadrantPoint } from "@/components/charts/defence-scatter";
 import { MatchupHeatmap } from "@/components/charts/matchup-heatmap";
@@ -29,7 +32,6 @@ import { BillingPageLink } from "@/components/billing/billing-page-link";
 import { CompetitionToggle } from "@/components/ui/competition-toggle";
 import { Select } from "@/components/ui/select";
 import { SeasonSelect } from "@/components/filters/season-select";
-import { FINALS_MAP } from "@/lib/data/constants";
 import { isUsablePlayerImageUrl, normalisePlayerImageUrl } from "@/lib/data/player-images";
 
 type PlotCompetition = "nrl" | "cup" | "international" | "origin";
@@ -170,107 +172,6 @@ const TEAM_FOR_AGAINST_STATS = TEAM_ATTACK_COMPARISON_STATS.filter((stat) => !LO
 const CURRENT_GAME_WINDOW_YEAR = "2026";
 type PlayerStatsAggregation = "Per game" | "Season total";
 
-const FORM_STAT_FIELDS: Partial<Record<PlayerAttackComparisonStat, keyof PlayerStat>> = {
-  Receipts: "Receipts",
-  Runs: "All Runs",
-  Passes: "Passes",
-  "Pass to run ratio": "Passes To Run Ratio",
-  "Run metres": "All Run Metres",
-  "Post-contact metres": "Post Contact Metres",
-  Points: "Points",
-  Tries: "Tries",
-  "Try assists": "Try Assists",
-  "Line breaks": "Line Breaks",
-  "Line break assists": "Line Break Assists",
-  Offloads: "Offloads",
-  "Tackle breaks": "Tackle Breaks",
-  "Kick return metres": "Kick Return Metres",
-  "Line engaged runs": "Line Engaged Runs",
-  "Hit ups": "Hit Ups",
-  "Dummy half runs": "Dummy Half Runs",
-  "Dummy half run metres": "Dummy Half Run Metres",
-  Kicks: "Kicks",
-  "Kicking metres": "Kicking Metres",
-  "Forced drop outs": "Forced Drop Outs",
-  "Tackles made": "Tackles Made",
-  "Missed tackles": "Missed Tackles",
-  Penalties: "Penalties",
-  "Ruck infringements": "Ruck Infringements",
-  Errors: "Errors",
-  Fantasy: "Fantasy",
-  "Play-the-ball speed": "Average Play The Ball Speed",
-  "Tackle efficiency": "Tackle Efficiency",
-};
-
-function numericStat(row: PlayerStat | TeamStat, stat: PlayerAttackComparisonStat): number {
-  if (stat === "Non-kick return metres") {
-    const value = Number(row["All Run Metres"]) - Number(row["Kick Return Metres"]);
-    return Number.isFinite(value) ? Math.max(0, value) : 0;
-  }
-  const field = FORM_STAT_FIELDS[stat];
-  if (!field) return 0;
-  const value = Number(row[field]);
-  return Number.isFinite(value) ? value : 0;
-}
-
-function formAverage(rows: Array<PlayerStat | TeamStat>, stat: PlayerAttackComparisonStat, perStat: OptionalPlayerComparisonStat): number | null {
-  if (stat === "Pass to run ratio" && perStat === "None") {
-    const passes = rows.reduce((sum, row) => sum + numericStat(row, "Passes"), 0);
-    const runs = rows.reduce((sum, row) => sum + numericStat(row, "Runs"), 0);
-    return runs > 0 ? passes / runs : null;
-  }
-  if (stat === "Play-the-ball speed" && perStat === "None") {
-    const speeds = rows.map((row) => numericStat(row, stat)).filter((value) => value > 0);
-    return speeds.length > 0 ? speeds.reduce((sum, value) => sum + value, 0) / speeds.length : null;
-  }
-  const total = rows.reduce((sum, row) => sum + numericStat(row, stat), 0);
-  if (perStat === "None") return rows.length > 0 ? total / rows.length : null;
-  const perTotal = rows.reduce((sum, row) => sum + numericStat(row, perStat), 0);
-  return perTotal > 0 ? total / perTotal : null;
-}
-
-function populationStandardDeviation(values: number[]): number {
-  if (values.length === 0) return 0;
-  const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
-  const variance = values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / values.length;
-  return Math.sqrt(variance);
-}
-
-function buildPlayerVariancePoints(
-  rows: PlayerStat[],
-  position: PlayerAttackPosition,
-  stat: PlayerAttackComparisonStat,
-  gameWindow: PlayerGameWindow,
-  year: string,
-  minimumGames: number
-): TeamQuadrantPoint[] {
-  const players = new Map<string, PlayerStat[]>();
-  for (const row of rows) {
-    if (formPositionFromRow(row) !== position) continue;
-    const player = canonicalPlayerName(row.Name);
-    if (!player) continue;
-    players.set(player, [...(players.get(player) ?? []), row]);
-  }
-
-  return [...players.entries()].flatMap(([player, playerRows]): TeamQuadrantPoint[] => {
-    const sorted = [...playerRows].sort((left, right) => Number(left.Round) - Number(right.Round));
-    const sample = gameWindow === null ? sorted : sorted.length >= gameWindow ? sorted.slice(-gameWindow) : [];
-    if (sample.length < minimumGames) return [];
-    const values = sample.map((row) => numericStat(row, stat)).filter((value) => stat !== "Play-the-ball speed" || value > 0);
-    if (values.length < minimumGames) return [];
-    return [{
-      id: `${player}|${position}|variance|${stat}`,
-      team: player,
-      year,
-      roundLabel: "Season",
-      opponent: null,
-      games: sample.length,
-      xValue: populationStandardDeviation(values),
-      yValue: 0,
-      detail: [...new Set(sample.map((row) => String(row.Team)))].join(" / "),
-    }];
-  }).sort((left, right) => left.xValue - right.xValue || left.team.localeCompare(right.team));
-}
 
 function playerTeamGameKey(row: Pick<PlayerStat | TeamStat, "Year" | "Round" | "Team">): string {
   return `${row.Year}|${row.Round}|${row.Team}`;
@@ -337,66 +238,6 @@ function buildPlayerVsTeamPoints(
   }).sort((left, right) => right.yValue - left.yValue || left.team.localeCompare(right.team));
 }
 
-function formPositionFromRow(row: PlayerStat): PlayerAttackPosition | null {
-  const position = String(row.Position ?? "").trim().toUpperCase();
-  if (["FB", "FULLBACK", "FULL BACK"].includes(position)) return "Fullbacks";
-  if (["WG", "W", "WING", "WINGER"].includes(position)) return "Wingers";
-  if (["CE", "C", "CTR", "CENTRE", "CENTER"].includes(position)) return "Centres";
-  if (["FE", "FIVE-EIGHTH", "FIVE EIGHTH", "HB", "HLF", "HALFBACK", "HALF"].includes(position)) return "Halves";
-  if (["HK", "HOK", "HOOKER"].includes(position)) return "Hookers";
-  if (["SR", "2RF", "2ND ROW", "2ND-ROW", "SECOND ROW", "SECOND-ROW", "EDG", "EDGE"].includes(position)) return "Edges";
-  if (["PR", "PROP", "LK", "LOCK", "MID", "MIDDLE"].includes(position)) return "Middles";
-  if (["INT", "INTERCHANGE", "BENCH", "RESERVE", "REPLACEMENT"].includes(position)) return "Interchange";
-  const number = Number(String(row.Number ?? "").match(/\d+/)?.[0]);
-  if (number === 1) return "Fullbacks";
-  if (number === 2 || number === 5) return "Wingers";
-  if (number === 3 || number === 4) return "Centres";
-  if (number === 6 || number === 7) return "Halves";
-  if (number === 9) return "Hookers";
-  if (number === 11 || number === 12) return "Edges";
-  if (number === 8 || number === 10 || number === 13) return "Middles";
-  if (number >= 14) return "Interchange";
-  return null;
-}
-
-function buildPlayerFormPoints(
-  rows: PlayerStat[],
-  position: PlayerAttackPosition,
-  stat: PlayerAttackComparisonStat,
-  perStat: OptionalPlayerComparisonStat,
-  formWindow: FormWindow,
-  minPriorGames: number,
-  year: string
-): TeamQuadrantPoint[] {
-  const groups = new Map<string, PlayerStat[]>();
-  for (const row of rows) {
-    if (formPositionFromRow(row) !== position || Number(row["Mins Played"]) <= 0) continue;
-    const player = canonicalPlayerName(row.Name);
-    if (!player) continue;
-    groups.set(player, [...(groups.get(player) ?? []), row]);
-  }
-  return [...groups.entries()].flatMap(([player, playerRows]): TeamQuadrantPoint[] => {
-    const ordered = [...playerRows].sort((left, right) => Number(right.Round) - Number(left.Round));
-    if (ordered.length < formWindow + minPriorGames) return [];
-    const recent = ordered.slice(0, formWindow);
-    const prior = ordered.slice(formWindow);
-    const priorValue = formAverage(prior, stat, perStat);
-    const formValue = formAverage(recent, stat, perStat);
-    if (priorValue === null || formValue === null) return [];
-    const latest = recent[0];
-    return [{
-      id: `${player}|${position}|form`,
-      team: player,
-      year,
-      roundLabel: `L${formWindow}`,
-      opponent: null,
-      games: ordered.length,
-      xValue: priorValue,
-      yValue: formValue,
-      detail: `${latest.Team} · ${prior.length} prior games · change ${(formValue - priorValue) >= 0 ? "+" : ""}${(formValue - priorValue).toFixed(perStat === "None" ? 1 : 2)}`,
-    }];
-  });
-}
 
 function buildTeamFormPoints(
   rows: TeamStat[],
@@ -642,11 +483,9 @@ type EfficiencyView = "Efficiency" | "Volume axis";
 type TeamOtherPlot = "For vs Against" | "Team Share by Position" | "Ruck Dominance Rating";
 type PlayerAttackPlot = "Playstyle" | "Stats" | "Efficiency" | "Variance" | "Team Proportion" | "Player vs Team" | "Form" | "Round by Round";
 type PlayerSection = "Attack" | "Defense" | "Other";
-type OptionalPlayerComparisonStat = PlayerAttackComparisonStat | "None";
 type OptionalPlayerEfficiencyOutputMetric = PlayerEfficiencyOutputMetric | "None";
 type OptionalTeamAttackComparisonStat = TeamAttackComparisonStat | "None";
 type OptionalTeamDefenceComparisonStat = TeamDefenceConcededStat | "None";
-type FormWindow = 1 | 3 | 5;
 type PlotViewId =
   | "player_playstyle"
   | "player_round_by_round"
@@ -769,28 +608,6 @@ function competitionImageUrl(row: PlayerStat): string | null {
   const candidates = [row.head_image, row.body_image];
   const source = candidates.find(isUsablePlayerImageUrl);
   return source ? normalisePlayerImageUrl(source) : null;
-}
-
-function roundNumber(value: string | number | null | undefined): number | null {
-  if (typeof value === "number") return Number.isFinite(value) ? value : null;
-  if (!value) return null;
-  for (const [label, finalsRound] of Object.entries(FINALS_MAP)) {
-    if (value.toLowerCase().includes(label.toLowerCase())) return finalsRound;
-  }
-  const abbreviatedFinals = value.match(/\bFW\s*([1-3])\b/i);
-  if (abbreviatedFinals) return 27 + Number(abbreviatedFinals[1]);
-  if (/\bGF\b/i.test(value)) return 31;
-  const match = value.match(/\d+/);
-  return match ? Number(match[0]) : null;
-}
-
-function forSelectedRound<T>(rows: T[], selectedRound: string, getRound: (row: T) => string | number | null | undefined): T[] {
-  if (selectedRound === "all") return rows;
-  const requestedRound = Number(selectedRound);
-  return rows.filter((row) => {
-    const value = roundNumber(getRound(row));
-    return value === requestedRound;
-  });
 }
 
 function roundSelectOptions(entries: Array<{ value: string | number | null | undefined; label?: string | null }>): Array<{ value: string; label: string }> {
@@ -956,6 +773,12 @@ export function PlotsDashboard({ initialCompetition = "nrl", syncUrl = false, in
   );
   // Without server-sent rows the first plot waits for the API, so start in the loading state.
   const [loading, setLoading] = useState(syncUrl && !initialPlayerData);
+  const playerYearRequests = useRef(new Map<string, Promise<void>>());
+  // Players plots for public NRL seasons come from /api/stats/player-plot as finished points.
+  const [playerPlotResults, setPlayerPlotResults] = useState<Record<string, PlayerPlotResult>>({});
+  const [serverRoundsByYear, setServerRoundsByYear] = useState<Record<string, PlayerPlotResult["rounds"]>>({});
+  // A season whose server plot failed falls back to loading its game rows.
+  const [serverPlotFailedYear, setServerPlotFailedYear] = useState<string | null>(null);
   const urlStateKey = `${initialCompetition}:${initialYear}`;
   const [appliedUrlState, setAppliedUrlState] = useState(urlStateKey);
   if (syncUrl && appliedUrlState !== urlStateKey) {
@@ -998,10 +821,11 @@ export function PlotsDashboard({ initialCompetition = "nrl", syncUrl = false, in
 
   const activeYearKey = dataKey(year);
   const roundOptions = useMemo(() => roundSelectOptions([
+    ...(serverRoundsByYear[activeYearKey] ?? []),
     ...(playerRowsByYear[activeYearKey] ?? []).filter((row) => competition !== "international" || matchesInternationalCompetition(row, internationalCompetition)).map((row) => ({ value: row.Round, label: row.Round_Label })),
     ...(rowsByYear[activeYearKey] ?? []).filter((row) => competition !== "international" || matchesInternationalCompetition(row, internationalCompetition)).map((row) => ({ value: row.Round, label: row.Round_Label })),
     ...(postMatchMetricsByYear[activeYearKey] ?? []).map((row) => ({ value: row.round, label: row.round })),
-  ]), [activeYearKey, competition, internationalCompetition, playerRowsByYear, postMatchMetricsByYear, rowsByYear]);
+  ]), [activeYearKey, competition, internationalCompetition, playerRowsByYear, postMatchMetricsByYear, rowsByYear, serverRoundsByYear]);
   const proRoundOptions = useMemo(() => roundSelectOptions(
     (postMatchMetricsByYear[proYear] ?? []).map((row) => ({ value: row.round, label: row.round }))
   ), [postMatchMetricsByYear, proYear]);
@@ -1357,32 +1181,92 @@ export function PlotsDashboard({ initialCompetition = "nrl", syncUrl = false, in
       : proPlot === "contact-defense"
         ? "LINE DEFENSE RATING · BETTER ↑"
         : "";
-  const playerAttackData = useMemo(
-    () => entity === "Players" && playerSection === "Attack" && isPlayerEfficiency
+  // Which Players plot the server can work out; the rest (vs Team, halves, playstyle,
+  // round by round) still need the season's game rows in the browser.
+  const serverPlotKind: PlayerPlotRequest["kind"] | null = entity !== "Players" || isPlaystyle || isRoundByRound
+    ? null
+    : playerSection === "Defense"
+      ? "defence"
+      : playerSection !== "Attack" || isPlayerVsTeam
+        ? null
+        : isPlayerForm ? "form" : isPlayerVariance ? "variance" : isPlayerEfficiency ? "efficiency" : "comparison";
+  const serverPlotCapable = syncUrl && competition === "nrl" && serverPlotKind !== null && isPublicStatsRequest("nrl", [year]) && serverPlotFailedYear !== activeYearKey;
+  const serverPlotQuery = useMemo(() => {
+    if (!serverPlotCapable || !serverPlotKind || playerRowsByYear[activeYearKey]) return null;
+    const common = { year, round, minMinutes: playerMinimumMinutes, positions: [...playerPlotPositions], gameWindow, plotMode: playerPlotMode, minGames: playerMinimumGames };
+    const request: PlayerPlotRequest = serverPlotKind === "efficiency"
+      ? { ...common, kind: "efficiency", base: playerEfficiencyBaseMetric, output: playerEfficiencyOutputMetric, stat2: playerEfficiencyHasStat2 ? playerEfficiencyStat2 : null }
+      : serverPlotKind === "comparison"
+        ? { ...common, kind: "comparison", x: activePlayerComparisonXStat, y: effectivePlayerComparisonYStat, mode: isPlayerTeamProportion ? "team-proportion" : isPlayerStatsTotals ? "totals" : "per-game" }
+        : serverPlotKind === "form"
+          ? { ...common, kind: "form", stat: playerFormStat, perStat: playerFormPerStat, formWindow, minPriorGames }
+          : serverPlotKind === "variance"
+            ? { ...common, kind: "variance", stat: playerVarianceStat }
+            : { ...common, kind: "defence" };
+    return playerPlotQuery(request);
+  }, [activePlayerComparisonXStat, activeYearKey, effectivePlayerComparisonYStat, formWindow, gameWindow, isPlayerStatsTotals, isPlayerTeamProportion, minPriorGames, playerEfficiencyBaseMetric, playerEfficiencyHasStat2, playerEfficiencyOutputMetric, playerEfficiencyStat2, playerFormPerStat, playerFormStat, playerMinimumGames, playerMinimumMinutes, playerPlotMode, playerPlotPositions, playerRowsByYear, playerVarianceStat, round, serverPlotCapable, serverPlotKind, year]);
+  const serverPlotResult = serverPlotQuery ? playerPlotResults[serverPlotQuery] : undefined;
+  const serverPlotPending = serverPlotQuery !== null && !serverPlotResult;
+  useEffect(() => {
+    if (!serverPlotQuery || playerPlotResults[serverPlotQuery]) return;
+    const controller = new AbortController();
+    const yearKey = activeYearKey;
+    fetch(`/api/stats/player-plot?${serverPlotQuery}`, { signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error(`Player plot request failed (${response.status})`);
+        const result = await response.json() as PlayerPlotResult;
+        setPlayerPlotResults((current) => ({ ...current, [serverPlotQuery]: result }));
+        setServerRoundsByYear((current) => current[yearKey] ? current : { ...current, [yearKey]: result.rounds });
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        console.warn("Falling back to game rows for this plot.", error);
+        setServerPlotFailedYear(yearKey);
+      });
+    return () => controller.abort();
+  }, [activeYearKey, playerPlotResults, serverPlotQuery]);
+  const localPlayerAttackData = useMemo(
+    () => !serverPlotQuery && entity === "Players" && playerSection === "Attack" && isPlayerEfficiency
       ? playerPlotPositions.flatMap((position) => buildPlayerAttackPoints(currentPlayerPlotRows, position, playerEfficiencyBaseMetric, playerEfficiencyOutputMetric, gameWindow, playerPlotMode, playerMinimumGames))
       : [],
-    [currentPlayerPlotRows, entity, gameWindow, isPlayerEfficiency, playerEfficiencyBaseMetric, playerEfficiencyOutputMetric, playerMinimumGames, playerPlotMode, playerPlotPositions, playerSection]
+    [currentPlayerPlotRows, entity, gameWindow, isPlayerEfficiency, playerEfficiencyBaseMetric, playerEfficiencyOutputMetric, playerMinimumGames, playerPlotMode, playerPlotPositions, playerSection, serverPlotQuery]
   );
-  const playerEfficiencyStat2Data = useMemo(
-    () => entity === "Players" && playerSection === "Attack" && playerEfficiencyHasStat2
+  const playerAttackData = useMemo(
+    () => serverPlotQuery ? serverPlotResult?.attack ?? EMPTY_PLAYER_PLOT_RESULT.attack : localPlayerAttackData,
+    [localPlayerAttackData, serverPlotQuery, serverPlotResult]
+  );
+  const localPlayerEfficiencyStat2Data = useMemo(
+    () => !serverPlotQuery && entity === "Players" && playerSection === "Attack" && playerEfficiencyHasStat2
       ? playerPlotPositions.flatMap((position) => buildPlayerAttackPoints(currentPlayerPlotRows, position, playerEfficiencyBaseMetric, playerEfficiencyStat2, gameWindow, playerPlotMode, playerMinimumGames))
       : [],
-    [currentPlayerPlotRows, entity, gameWindow, playerEfficiencyBaseMetric, playerEfficiencyHasStat2, playerEfficiencyStat2, playerMinimumGames, playerPlotMode, playerPlotPositions, playerSection]
+    [currentPlayerPlotRows, entity, gameWindow, playerEfficiencyBaseMetric, playerEfficiencyHasStat2, playerEfficiencyStat2, playerMinimumGames, playerPlotMode, playerPlotPositions, playerSection, serverPlotQuery]
   );
-  const playerFormPoints = useMemo(
-    () => entity === "Players" && isPlayerForm
+  const playerEfficiencyStat2Data = useMemo(
+    () => serverPlotQuery ? serverPlotResult?.stat2 ?? EMPTY_PLAYER_PLOT_RESULT.stat2 : localPlayerEfficiencyStat2Data,
+    [localPlayerEfficiencyStat2Data, serverPlotQuery, serverPlotResult]
+  );
+  const localPlayerFormPoints = useMemo(
+    () => !serverPlotQuery && entity === "Players" && isPlayerForm
       ? playerPlotPositions.flatMap((position) => buildPlayerFormPoints(currentPlayerPlotRows, position, playerFormStat, playerFormPerStat, formWindow, minPriorGames, year))
       : [],
-    [currentPlayerPlotRows, entity, formWindow, isPlayerForm, minPriorGames, playerFormPerStat, playerFormStat, playerPlotPositions, year]
+    [currentPlayerPlotRows, entity, formWindow, isPlayerForm, minPriorGames, playerFormPerStat, playerFormStat, playerPlotPositions, year, serverPlotQuery]
   );
-  const playerVariancePoints = useMemo(
-    () => entity === "Players" && isPlayerVariance
+  const playerFormPoints = useMemo(
+    () => serverPlotQuery ? serverPlotResult?.form ?? EMPTY_PLAYER_PLOT_RESULT.form : localPlayerFormPoints,
+    [localPlayerFormPoints, serverPlotQuery, serverPlotResult]
+  );
+  const localPlayerVariancePoints = useMemo(
+    () => !serverPlotQuery && entity === "Players" && isPlayerVariance
       ? playerPlotPositions.flatMap((position) => buildPlayerVariancePoints(currentPlayerPlotRows, position, playerVarianceStat, gameWindow, year, playerMinimumGames))
       : [],
-    [currentPlayerPlotRows, entity, gameWindow, isPlayerVariance, playerMinimumGames, playerPlotPositions, playerVarianceStat, year]
+    [currentPlayerPlotRows, entity, gameWindow, isPlayerVariance, playerMinimumGames, playerPlotPositions, playerVarianceStat, year, serverPlotQuery]
   );
-  const playerAttackComparisonData = useMemo(
-    () => entity === "Players" && playerSection === "Attack" && !isPlayerEfficiency
+  const playerVariancePoints = useMemo(
+    () => serverPlotQuery ? serverPlotResult?.variance ?? EMPTY_PLAYER_PLOT_RESULT.variance : localPlayerVariancePoints,
+    [localPlayerVariancePoints, serverPlotQuery, serverPlotResult]
+  );
+  const localPlayerAttackComparisonData = useMemo(
+    () => !serverPlotQuery && entity === "Players" && playerSection === "Attack" && !isPlayerEfficiency
       ? playerPlotPositions.flatMap((position) => buildPlayerAttackComparisonPoints(
           currentPlayerPlotRows,
           position,
@@ -1394,7 +1278,11 @@ export function PlotsDashboard({ initialCompetition = "nrl", syncUrl = false, in
           playerMinimumGames
         ))
       : [],
-    [activePlayerComparisonXStat, currentPlayerPlotRows, effectivePlayerComparisonYStat, entity, gameWindow, isPlayerEfficiency, isPlayerStatsTotals, isPlayerTeamProportion, playerMinimumGames, playerPlotMode, playerPlotPositions, playerSection]
+    [activePlayerComparisonXStat, currentPlayerPlotRows, effectivePlayerComparisonYStat, entity, gameWindow, isPlayerEfficiency, isPlayerStatsTotals, isPlayerTeamProportion, playerMinimumGames, playerPlotMode, playerPlotPositions, playerSection, serverPlotQuery]
+  );
+  const playerAttackComparisonData = useMemo(
+    () => serverPlotQuery ? serverPlotResult?.comparison ?? EMPTY_PLAYER_PLOT_RESULT.comparison : localPlayerAttackComparisonData,
+    [localPlayerAttackComparisonData, serverPlotQuery, serverPlotResult]
   );
   const playerVsTeamPoints = useMemo(
     () => entity === "Players" && isPlayerVsTeam
@@ -1411,11 +1299,15 @@ export function PlotsDashboard({ initialCompetition = "nrl", syncUrl = false, in
       : [],
     [currentPlayerPlotRows, currentRows, effectivePlayerVsTeamPlayer, entity, gameWindow, isPlayerVsTeam, playerMinimumGames, playerPlotPositions, playerVsTeamStat, playerVsTeamTeamStat]
   );
-  const playerDefenceData = useMemo(
-    () => entity === "Players" && playerSection === "Defense"
+  const localPlayerDefenceData = useMemo(
+    () => !serverPlotQuery && entity === "Players" && playerSection === "Defense"
       ? playerPlotPositions.flatMap((position) => buildPlayerDefencePoints(currentPlayerPlotRows, position, gameWindow, playerPlotMode, playerMinimumGames))
       : [],
-    [currentPlayerPlotRows, entity, gameWindow, playerMinimumGames, playerPlotMode, playerPlotPositions, playerSection]
+    [currentPlayerPlotRows, entity, gameWindow, playerMinimumGames, playerPlotMode, playerPlotPositions, playerSection, serverPlotQuery]
+  );
+  const playerDefenceData = useMemo(
+    () => serverPlotQuery ? serverPlotResult?.defence ?? EMPTY_PLAYER_PLOT_RESULT.defence : localPlayerDefenceData,
+    [localPlayerDefenceData, serverPlotQuery, serverPlotResult]
   );
   const halvesPairings = useMemo(
     () => entity === "Players" && playerSection === "Other"
@@ -1746,13 +1638,21 @@ export function PlotsDashboard({ initialCompetition = "nrl", syncUrl = false, in
   const loadPlayerYear = async (targetYear: string, manageLoading = true) => {
     const key = dataKey(targetYear);
     if (playerRowsByYear[key]) return;
+    // Several effects can ask for the same season at once; share one download.
+    const inFlight = playerYearRequests.current.get(key);
+    if (inFlight) return inFlight;
     if (manageLoading) setLoading(true);
-    try {
+    const request = (async () => {
       const response = await fetch(`/api/player-stats?years=${encodeURIComponent(targetYear)}${activeCompetitionQuery}`);
       if (!response.ok) throw new Error("Unable to load plot data");
       const rows = await response.json() as PlayerStat[];
       setPlayerRowsByYear((current) => ({ ...current, [key]: rows }));
+    })();
+    playerYearRequests.current.set(key, request);
+    try {
+      await request;
     } finally {
+      playerYearRequests.current.delete(key);
       if (manageLoading) setLoading(false);
     }
   };
@@ -1910,7 +1810,8 @@ export function PlotsDashboard({ initialCompetition = "nrl", syncUrl = false, in
 
   const loadUrlData = useEffectEvent(() => {
     return entity === "Players"
-      ? isPlayerVsTeam ? loadOtherYear(year) : loadPlayerYear(year)
+      // Playstyle and Round by Round fetch their own data.
+      ? isPlayerVsTeam ? loadOtherYear(year) : serverPlotCapable || isPlaystyle || isRoundByRound ? Promise.resolve() : loadPlayerYear(year)
       : isOther ? isTeamSharePlot ? loadTeamShareYear(year) : loadOtherYear(year, isRuckDominancePlot)
       : loadTeamYear(year, true, isModelPlot || selectedModelStatLocked);
   });
@@ -1919,11 +1820,11 @@ export function PlotsDashboard({ initialCompetition = "nrl", syncUrl = false, in
   const [urlRetry, setUrlRetry] = useState(0);
   useEffect(() => {
     if (!syncUrl || !year) return;
-    const requestKey = `${competition}:${year}:${entity}:${isPlayerVsTeam}:${isOther}:${isTeamSharePlot}:${isRuckDominancePlot}:${isModelPlot}:${selectedModelStatLocked}:${urlRetry}`;
+    const requestKey = `${competition}:${year}:${entity}:${serverPlotCapable}:${isPlaystyle}:${isRoundByRound}:${isPlayerVsTeam}:${isOther}:${isTeamSharePlot}:${isRuckDominancePlot}:${isModelPlot}:${selectedModelStatLocked}:${urlRetry}`;
     if (urlDataRequest.current === requestKey) return;
     urlDataRequest.current = requestKey;
     void Promise.resolve().then(() => loadUrlData()).then(() => setUrlLoadFailed(false)).catch(() => setUrlLoadFailed(true)).finally(() => setLoading(false));
-  }, [syncUrl, competition, year, entity, isPlayerVsTeam, isOther, isTeamSharePlot, isRuckDominancePlot, isModelPlot, selectedModelStatLocked, urlRetry]);
+  }, [syncUrl, competition, year, entity, serverPlotCapable, isPlaystyle, isRoundByRound, isPlayerVsTeam, isOther, isTeamSharePlot, isRuckDominancePlot, isModelPlot, selectedModelStatLocked, urlRetry]);
 
   const changeGameWindow = async (nextWindow: PlayerGameWindow) => {
     setGameWindow(nextWindow);
@@ -1983,7 +1884,8 @@ export function PlotsDashboard({ initialCompetition = "nrl", syncUrl = false, in
       setEntity("Players");
       setPlayerInfoOpen(false);
       setPlayerFiltersOpen(false);
-      void loadPlayerYear(year);
+      // With URL sync the data effect loads rows only for views the server cannot work out.
+      if (!syncUrl) void loadPlayerYear(year);
 
       switch (view) {
         case "player_attack_stats":
@@ -2361,7 +2263,7 @@ export function PlotsDashboard({ initialCompetition = "nrl", syncUrl = false, in
               </PlotSummary>
 
               <div className="relative p-2 sm:p-4">
-                {loading ? (
+                {loading || serverPlotPending ? (
                   <div className="absolute inset-0 z-20 grid place-items-center bg-nrl-panel">
                     <span aria-label="Loading season" role="status" className="h-10 w-10 animate-spin rounded-full border-[3px] border-nrl-accent/25 border-t-nrl-accent" />
                   </div>

@@ -4591,25 +4591,25 @@ export function BettingDashboard({
         {selectedMarketGroups.length > 0 ? (
           <div className="flex flex-nowrap items-center gap-2 overflow-x-auto [scrollbar-width:thin]">
             {hasTeamListsInModel ? (
-              <div className="w-fit shrink-0 whitespace-nowrap rounded-lg border border-emerald-400/30 bg-emerald-400/[0.06] px-3 py-2 text-[10px] font-semibold text-emerald-300 sm:text-xs">
+              <div className="w-fit shrink-0 whitespace-nowrap border border-emerald-400/50 px-3 py-2 text-xs text-emerald-200">
                 Team lists processed by model.
               </div>
             ) : teamListsAnnouncementPassed ? (
-              <div className="shrink-0 whitespace-nowrap rounded-lg border border-orange-400/30 bg-orange-400/[0.06] px-3 py-2 text-[10px] font-semibold text-orange-300 sm:text-xs">
+              <div className="shrink-0 whitespace-nowrap border border-orange-400/50 px-3 py-2 text-xs text-orange-200">
                 Team list info will be processed by the model shortly.
               </div>
             ) : (
-              <div className="shrink-0 whitespace-nowrap rounded-lg border border-nrl-border bg-white/[0.03] px-3 py-2 text-[10px] font-semibold text-nrl-muted sm:text-xs">
+              <div className="shrink-0 whitespace-nowrap border border-nrl-border px-3 py-2 text-xs text-nrl-muted">
                 Note: edge and ratings are more accurate once team lists have been announced.
               </div>
             )}
-            <div className="shrink-0 whitespace-nowrap rounded-lg border border-blue-300/25 bg-blue-300/[0.06] px-3 py-2 text-[10px] font-semibold text-blue-200 sm:text-xs">
+            <div className="shrink-0 whitespace-nowrap border border-blue-300/50 px-3 py-2 text-xs text-blue-200">
               Sportsbet odds currently unavailable, we are looking into a fix
             </div>
             <button
               type="button"
               onClick={() => setBetRatingExplainerOpen(true)}
-              className="shrink-0 whitespace-nowrap rounded-lg border border-blue-300/25 bg-blue-300/[0.06] px-3 py-2 text-[10px] font-semibold text-blue-200 transition-colors hover:border-blue-300/45 hover:bg-blue-300/[0.1] sm:text-xs"
+              className="shrink-0 cursor-pointer whitespace-nowrap border border-blue-300/50 px-3 py-2 text-xs text-blue-200 transition-colors hover:border-blue-300/80 hover:text-blue-100"
             >
               Bet rating explained
             </button>

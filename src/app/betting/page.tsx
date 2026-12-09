@@ -5,7 +5,7 @@ import { headers } from "next/headers";
 import { BettingDashboard } from "@/components/views/betting-dashboard";
 import { getServerPremiumAccess } from "@/lib/access/pro-access-server";
 import { readPreparedBettingSnapshot } from "@/lib/betting/prepared-snapshot-store";
-import { BettingSnapshotStatus } from "@/components/views/betting-snapshot-status";
+import { BettingSnapshotRefresh } from "@/components/views/betting-snapshot-status";
 import type { BettingOddsRow, BettingOddsSnapshot } from "@/lib/betting/types";
 import type { BettingSummaryGame } from "@/lib/supabase/queries";
 import { selectBettingMatchContext } from "@/lib/betting/page-context";
@@ -324,7 +324,7 @@ export default async function BettingPage({ searchParams }: { searchParams: Prom
   return (
     <>
     {canPreview ? <div className="mb-4"><Link className="site-text-action" href="/betting?preview=1">Preview sample markets</Link></div> : null}
-    <BettingSnapshotStatus preparedAt={prepared.preparedAt} sourceAt={snapshot.generatedAt} />
+    <BettingSnapshotRefresh />
     <BettingDashboard
       snapshot={visibleSnapshot}
       canAccessPremium={canAccessPremium}

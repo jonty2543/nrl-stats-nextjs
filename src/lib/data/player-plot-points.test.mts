@@ -4,7 +4,7 @@ import { PLAYER_ATTACK_POSITIONS, buildPlayerAttackComparisonPoints } from "./pl
 import { buildPlayerPlotResult, parsePlayerPlotQuery, playerPlotQuery, type PlayerPlotRequest } from "./player-plot-points";
 import type { PlayerStat } from "./types";
 
-const common = { year: "2026", round: "all", minMinutes: 10, positions: [...PLAYER_ATTACK_POSITIONS], gameWindow: null, plotMode: "players", minGames: 4 } as const;
+const common = { competition: "nrl", cupLeague: "All Cup", international: "All Internationals", year: "2026", round: "all", minMinutes: 10, positions: [...PLAYER_ATTACK_POSITIONS], gameWindow: null, plotMode: "players", minGames: 4 } as const;
 
 test("every plot request survives the query string round trip", () => {
   const requests: PlayerPlotRequest[] = [
@@ -13,6 +13,9 @@ test("every plot request survives the query string round trip", () => {
     { ...common, positions: ["Edges", "Middles"], round: "7", plotMode: "games", kind: "defence" },
     { ...common, positions: [...common.positions], kind: "form", stat: "Run metres", perStat: "None", formWindow: 5, minPriorGames: 5 },
     { ...common, positions: [...common.positions], kind: "variance", stat: "Run metres" },
+    { ...common, positions: [...common.positions], competition: "cup", cupLeague: "NSW Cup", kind: "vs-team", stat: "Run metres", teamStat: "Run metres", player: "All players" },
+    { ...common, positions: [...common.positions], competition: "international", international: "RLWC", kind: "halves", stat: "Kicking metres", sort: "ascending" },
+    { ...common, positions: [...common.positions], kind: "team-share", metric: "Runs" },
   ];
   for (const request of requests) {
     assert.deepEqual(parsePlayerPlotQuery(new URLSearchParams(playerPlotQuery(request))), request);

@@ -1,16 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Select } from "@/components/ui/select";
 import { SeasonSelect } from "@/components/filters/season-select";
 import { StatsFilterBar } from "@/components/filters/stats-filter-bar";
-import { buildRoundByRound, gameTrend, ROUND_BY_ROUND_STATS, type RoundRow, type RoundStat } from "@/lib/data/round-by-round";
+import { buildRoundByRound, gameByGameQuery, gameTrend, ROUND_BY_ROUND_STATS, type GameByGameResult, type RoundStat } from "@/lib/data/round-by-round";
 import { playerSlug } from "@/lib/data/player-slug";
-import type { PlayerStat } from "@/lib/data/types";
 import "./round-by-round.css";
 
-const rowsCache = new Map<string, RoundRow[]>();
+// Finished series by request, so going back to a view is instant.
+const resultsCache = new Map<string, GameByGameResult>();
 type Game = ReturnType<typeof buildRoundByRound>[number];
 const format = (value: number) => value.toFixed(1);
 
@@ -79,8 +79,8 @@ function GameChart({ name, points, stat, window, entity, width }: { name: string
   </article>;
 }
 
-export function RoundByRound({ entity, competition, year, years, initialRows, onYearChange }: {
-  entity: "Players" | "Teams"; competition: "nrl" | "cup" | "international" | "origin"; year: string; years: string[]; initialRows?: RoundRow[]; onYearChange: (year: string) => void;
+export function RoundByRound({ entity, competition, year, years, onYearChange }: {
+  entity: "Players" | "Teams"; competition: "nrl" | "cup" | "international" | "origin"; year: string; years: string[]; onYearChange: (year: string) => void;
 }) {
   const container = useRef<HTMLElement>(null);
   const [chartWidth, setChartWidth] = useState(960);
@@ -103,47 +103,41 @@ export function RoundByRound({ entity, competition, year, years, initialRows, on
   const [sortDirection, setSortDirection] = useState("Desc");
   const [limit, setLimit] = useState(20);
   const [attempt, setAttempt] = useState(0);
-  const [source, setSource] = useState<{ key: string; rows: RoundRow[] } | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const key = `${entity}:${competition}:${year}:${attempt}`;
-  const dataKey = `${entity}:${competition}:${year}`;
-  const cachedRows = rowsCache.get(dataKey);
-  const immediateRows = initialRows?.length ? initialRows : cachedRows;
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   useEffect(() => {
-    if (immediateRows) return;
+    const timeout = setTimeout(() => setDebouncedSearch(search), 250);
+    return () => clearTimeout(timeout);
+  }, [search]);
+  const [results, setResults] = useState<Record<string, GameByGameResult>>({});
+  const [error, setError] = useState<string | null>(null);
+  const dataKey = `${entity}:${competition}:${year}`;
+  // The server filters, sorts and trims the series (/api/stats/game-by-game); only what is drawn comes back.
+  const query = gameByGameQuery(competition, year, {
+    entity, stat, team, search: debouncedSearch, against: direction === "Against", minGames, minMinutes, window,
+    order: order as "Game average" | "Volatility" | "Games" | "Name", descending: sortDirection === "Desc", limit,
+  });
+  const key = `${query}:${attempt}`;
+  const result = results[query] ?? resultsCache.get(query);
+  useEffect(() => {
+    if (resultsCache.has(query)) return;
     const controller = new AbortController();
-    const endpoint = entity === "Players" ? "player-stats" : "team-stats";
-    fetch(`/api/${endpoint}?years=${encodeURIComponent(year)}&competition=${competition}`, { signal: controller.signal })
+    fetch(`/api/stats/game-by-game?${query}`, { signal: controller.signal })
       .then(async (response) => {
         if (!response.ok) throw new Error("Unable to load games");
-        const rows = await response.json() as RoundRow[];
-        if (!controller.signal.aborted) { rowsCache.set(dataKey, rows); setSource({ key, rows }); setError(null); }
+        const next = await response.json() as GameByGameResult;
+        resultsCache.set(query, next);
+        if (!controller.signal.aborted) { setResults((current) => ({ ...current, [query]: next })); setError(null); }
       }).catch(() => { if (!controller.signal.aborted) setError(key); });
     return () => controller.abort();
-  }, [entity, competition, year, key, dataKey, immediateRows]);
-  const rows = useMemo(() => immediateRows ?? (source?.key === key ? source.rows : []), [immediateRows, source, key]);
-  const hasRowsSource = Boolean(immediateRows) || source?.key === key;
-  const teams = useMemo(() => ["All teams", ...new Set(rows.map((row) => row.Team).filter(Boolean).sort())], [rows]);
+  }, [query, key]);
+  // Keep showing the previous list while the next one loads.
+  const [shown, setShown] = useState<GameByGameResult | null>(null);
+  if (result && result !== shown) setShown(result);
+  const teams = (result ?? shown)?.teams ?? ["All teams"];
   const activeTeam = teams.includes(team) ? team : "All teams";
-  const series = useMemo(() => {
-    const groups = new Map<string, RoundRow[]>();
-    for (const row of rows) {
-      if (activeTeam !== "All teams" && row.Team !== activeTeam) continue;
-      if (entity === "Players" && (row as PlayerStat)["Mins Played"] < minMinutes) continue;
-      const name = entity === "Players" ? (row as PlayerStat).Name : row.Team;
-      if (!name || !name.toLowerCase().includes(search.trim().toLowerCase())) continue;
-      const group = groups.get(name) ?? [];
-      group.push(row); groups.set(name, group);
-    }
-    return [...groups].map(([name, group]) => {
-      const points = buildRoundByRound(entity === "Teams" && direction === "Against" ? rows : group, entity, name, stat, entity === "Teams" && direction === "Against");
-      return { name, points, ...gameTrend(points, window) };
-    }).filter((item) => item.games >= minGames && item.games > 0)
-      .sort((a, b) => {
-        const difference = order === "Name" ? a.name.localeCompare(b.name) : order === "Games" ? a.games - b.games : order === "Volatility" ? (a.volatility ?? 0) - (b.volatility ?? 0) : a.average - b.average;
-        return (sortDirection === "Desc" ? -difference : difference) || a.name.localeCompare(b.name);
-      });
-  }, [rows, entity, activeTeam, search, minMinutes, stat, direction, minGames, window, order, sortDirection]);
+  const series = (result ?? shown)?.series ?? [];
+  const total = (result ?? shown)?.total ?? 0;
+  const hasRowsSource = Boolean(result ?? shown);
 
   return <section ref={container} className="game-by-game" aria-label="Game by game">
     <StatsFilterBar primary={<>
@@ -162,7 +156,7 @@ export function RoundByRound({ entity, competition, year, years, initialRows, on
     {error === key ? <div role="alert">Unable to load games. <button className="text-nrl-accent underline" onClick={() => setAttempt((value) => value + 1)}>Retry</button></div>
       : !hasRowsSource ? <p role="status" className="game-by-game-empty">Loading games…</p>
       : !series.length ? <p className="game-by-game-empty">No {entity.toLowerCase()} match these filters. Try fewer minimum games or another season.</p>
-      : <>{series.slice(0, limit).map((item) => <GameChart key={`${dataKey}:${entity}:${item.name}:${stat}:${direction}`} name={item.name} points={item.points} stat={stat} window={window} entity={entity} width={chartWidth} />)}
-        {series.length > limit ? <button type="button" className="game-by-game-more" onClick={() => setLimit((value) => value + 20)}>Show more ({series.length - limit} remaining)</button> : null}</>}
+      : <>{series.map((item) => <GameChart key={`${dataKey}:${entity}:${item.name}:${stat}:${direction}`} name={item.name} points={item.points} stat={stat} window={window} entity={entity} width={chartWidth} />)}
+        {total > series.length ? <button type="button" className="game-by-game-more" onClick={() => setLimit((value) => value + 20)}>Show more ({total - series.length} remaining)</button> : null}</>}
   </section>;
 }

@@ -3,27 +3,19 @@
 import Image from "next/image";
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import type { PlayerStat } from "@/lib/data/types";
 import { PLAYER_ATTACK_POSITIONS } from "@/lib/data/player-attack";
 import { GROUPED_MATCHUP_POSITIONS, MATCHUP_METRICS, type MatchupPosition, type MatchupDirection, type MatchupMetric, type MatchupValueMode } from "@/lib/data/matchup-heatmap";
 import { TEAM_ATTACK_EFFICIENCY_BASE_STATS, TEAM_ATTACK_EFFICIENCY_OUTPUT_STATS, type TeamAttackEfficiencyBaseStat } from "@/lib/data/attack-ratings";
 import { Select } from "@/components/ui/select";
 import { singleAxisHeatColor } from "@/lib/data/heat-colors";
-import { buildHeatmapTable, heatmapCellRatio, heatmapLogoFor as logoFor, heatmapRoundNumber, isRabbitohs } from "@/lib/charts/heatmap-layout";
+import { heatmapCellRatio, heatmapLogoFor as logoFor, isRabbitohs, type HeatmapTable } from "@/lib/charts/heatmap-layout";
+import { heatmapQuery } from "@/lib/charts/heatmap-query";
 
-const playerRowsCache = new Map<string, PlayerStat[]>();
+// Finished tables by request, so going back to a heatmap is instant.
+const tablesCache = new Map<string, HeatmapTable>();
 
-
-function maxRoundFromRows(rows: PlayerStat[] | undefined): number {
-  return Math.max(0, ...(rows ?? []).map((row) => heatmapRoundNumber(row.Round_Label) ?? heatmapRoundNumber(row.Round) ?? 0));
-}
-
-function maxRoundFromOptions(options: { value: string; label: string }[]): number {
-  return Math.max(0, ...options.map((option) => heatmapRoundNumber(option.label) ?? heatmapRoundNumber(option.value) ?? 0));
-}
-
-export function MatchupHeatmap({ year, competition, round, roundOptions, gameWindow, teamLogos, initialRows, direction = "defense", efficiency = false, onRoundChange, onDirectionChange, controlsContainer, extraControlsContainer }: {
-  teamLogos: Record<string, string>; year: string; competition: "nrl" | "cup" | "international" | "origin"; round: string; roundOptions: { value: string; label: string }[]; gameWindow: number | null; initialRows?: PlayerStat[]; direction?: MatchupDirection; efficiency?: boolean; onRoundChange: (round: string) => void; onDirectionChange: (direction: MatchupDirection) => void;
+export function MatchupHeatmap({ year, competition, round, roundOptions, gameWindow, teamLogos, direction = "defense", efficiency = false, onRoundChange, onDirectionChange, controlsContainer, extraControlsContainer }: {
+  teamLogos: Record<string, string>; year: string; competition: "nrl" | "cup" | "international" | "origin"; round: string; roundOptions: { value: string; label: string }[]; gameWindow: number | null; direction?: MatchupDirection; efficiency?: boolean; onRoundChange: (round: string) => void; onDirectionChange: (direction: MatchupDirection) => void;
   /** When given, the controls render into the page's filter bar (main row and More options) instead of above the table. */
   controlsContainer?: HTMLElement | null;
   extraControlsContainer?: HTMLElement | null;
@@ -35,43 +27,50 @@ export function MatchupHeatmap({ year, competition, round, roundOptions, gameWin
   const [groupOutsideBacks, setGroupOutsideBacks] = useState(false);
   const positions: readonly MatchupPosition[] = groupOutsideBacks ? GROUPED_MATCHUP_POSITIONS : PLAYER_ATTACK_POSITIONS;
   const [sortAscending, setSortAscending] = useState(false);
-  const [source, setSource] = useState<{ key: string; rows: PlayerStat[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [loadedLogos, setLoadedLogos] = useState<Record<string, string> | null>(null);
   const logos = useMemo(() => ({ ...teamLogos, ...loadedLogos }), [teamLogos, loadedLogos]);
-  const key = `${competition}:${year}:${attempt}`;
-  const dataKey = `${competition}:${year}`;
-  const cachedRows = playerRowsCache.get(dataKey);
-  const immediateRows = initialRows ?? cachedRows;
-  const sourceRows = source?.key === key ? source.rows : null;
-  const activeRows = sourceRows ?? immediateRows;
-  const shouldFetchRows = !sourceRows && (!immediateRows || maxRoundFromRows(immediateRows) < maxRoundFromOptions(roundOptions));
   const metricOptions = useMemo(() => (
     efficiency
       ? TEAM_ATTACK_EFFICIENCY_OUTPUT_STATS.filter((option) => option in MATCHUP_METRICS) as MatchupMetric[]
       : Object.keys(MATCHUP_METRICS) as MatchupMetric[]
   ), [efficiency]);
   const effectiveMetric = efficiency && !metricOptions.includes(metric) ? "Run metres" : metric;
+  // The server builds the table from cached game rows (/api/stats/heatmap); only the table comes back.
+  const query = heatmapQuery(competition, year, {
+    metric: effectiveMetric, round, gameWindow, valueMode, direction, groupOutsideBacks,
+    efficiencyBaseMetric: efficiency ? efficiencyBaseMetric : null, sortPosition, sortAscending,
+  });
+  const key = `${query}:${attempt}`;
+  const [tables, setTables] = useState<Record<string, HeatmapTable>>({});
+  const fetched = tables[query] ?? tablesCache.get(query);
   useEffect(() => {
-    if (!shouldFetchRows) return;
+    if (tablesCache.has(query)) return;
     const controller = new AbortController();
-    const fresh = immediateRows ? "&fresh=1" : "";
-    fetch(`/api/player-stats?years=${encodeURIComponent(year)}${competition === "nrl" ? "" : `&competition=${competition}`}${fresh}`, { signal: controller.signal })
+    fetch(`/api/stats/heatmap?${query}`, { signal: controller.signal })
       .then(async (response) => {
         if (!response.ok) throw new Error("Unable to load matchup data.");
-        const rows = await response.json() as PlayerStat[];
-        if (!controller.signal.aborted) { playerRowsCache.set(dataKey, rows); setSource({ key, rows }); setError(null); }
+        const next = await response.json() as HeatmapTable;
+        tablesCache.set(query, next);
+        if (!controller.signal.aborted) { setTables((current) => ({ ...current, [query]: next })); setError(null); }
       })
       .catch(() => { if (!controller.signal.aborted) setError(key); });
     return () => controller.abort();
-  }, [competition, year, key, dataKey, immediateRows, shouldFetchRows]);
-  const table = useMemo(() => buildHeatmapTable(activeRows ?? [], {
-    metric: effectiveMetric, round, gameWindow, valueMode, direction, groupOutsideBacks,
-    efficiencyBaseMetric: efficiency ? efficiencyBaseMetric : null, sortPosition, sortAscending,
-  }), [activeRows, effectiveMetric, round, gameWindow, valueMode, direction, groupOutsideBacks, efficiency, efficiencyBaseMetric, sortPosition, sortAscending]);
-  const { teams, sortedTeams, columnRanges, summaryCells, summaryScopeLabel, decimals, valueSuffix, higherIsGood } = table;
-  const hasRowsSource = Boolean(activeRows);
+  }, [query, key]);
+  // Keep the previous table on screen while the next one loads.
+  const [shown, setShown] = useState<HeatmapTable | null>(null);
+  if (fetched && fetched !== shown) setShown(fetched);
+  const table = fetched ?? shown;
+  const teams = table?.teams ?? [];
+  const sortedTeams = table?.sortedTeams ?? [];
+  const columnRanges = table?.columnRanges ?? [];
+  const summaryCells = table?.summaryCells ?? [];
+  const summaryScopeLabel = table?.summaryScopeLabel ?? "";
+  const decimals = table?.decimals ?? 1;
+  const valueSuffix = table?.valueSuffix ?? "";
+  const higherIsGood = table?.higherIsGood ?? true;
+  const hasRowsSource = Boolean(table);
   const missingLogos = teams.some((team) => !logoFor(team.team, logos));
   useEffect(() => {
     if (!missingLogos || loadedLogos !== null) return;

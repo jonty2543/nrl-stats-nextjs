@@ -46,6 +46,7 @@ import { SearchableSelect } from "@/components/ui/searchable-select";
 import { CompetitionToggle } from "@/components/ui/competition-toggle";
 import { hasProPlotAccess } from "@/lib/access/pro-access";
 import { isAccessibleSeason } from "@/lib/access/season-access";
+import { compareQuery, type CompareRequest, type CompareResult } from "@/lib/data/compare";
 
 interface PlayerComparisonProps {
   initialCompetition?: StatsCompetition;
@@ -181,6 +182,9 @@ const MINUTES_FILTER_OPTIONS = [
   "80 Mins",
 ] as const;
 const FINALS_MODE_OPTIONS = ["Yes", "No"] as const;
+const EMPTY_PLAYER_ROWS: PlayerStat[] = [];
+const EMPTY_STRINGS: string[] = [];
+const compareCache = new Map<string, CompareResult>();
 type StatsCompetition = "nrl" | "cup" | "international" | "origin";
 
 const INTERNATIONAL_COMPETITIONS = [
@@ -969,7 +973,7 @@ export function PlayerComparison({
   );
   const [selectedYears, setSelectedYears] = useState<string[]>(initialYears);
   const [statsTableYears, setStatsTableYears] = useState<string[]>(initialYears);
-  const hasLoadedSelectedYears = useMemo(
+  const hasLoadedSelectedYearRows = useMemo(
     () => selectedYears.every((year) => loadedYears.has(year)),
     [loadedYears, selectedYears]
   );
@@ -1105,9 +1109,75 @@ export function PlayerComparison({
   const [analysisFiltersOpen, setAnalysisFiltersOpen] = useState(false);
   const [percentileScope, setPercentileScope] = useState<PercentileScope>("Position");
 
+  // Player selections
+  const [player1, setPlayer1] = useState("");
+  const [player2, setPlayer2] = useState("");
+  const [player1Position, setPlayer1Position] = useState("All");
+  const [player2Position, setPlayer2Position] = useState("All");
+  const [teammate1, setTeammate1] = useState("None");
+  const [teammate2, setTeammate2] = useState("None");
+  const [teammate1Position, setTeammate1Position] = useState("All");
+  const [teammate2Position, setTeammate2Position] = useState("All");
+  const [teammateMode1, setTeammateMode1] = useState<TeammateMode>("both");
+  const [teammateMode2, setTeammateMode2] = useState<TeammateMode>("both");
+  const [stat1, setStat1] = useState("All Run Metres");
+  const [stat2, setStat2] = useState("Kicking Metres");
+  const [wwYear, setWwYear] = useState(selectedYears[0] ?? "");
+  // Server-backed Compare (like NBA's /api/stats routes): option lists, teammates and percentiles
+  // come from /api/stats/compare, which sends game rows for only the selected players.
+  const serverCompare = syncUrl && playersView === "comparison";
+  const compareRequest = useMemo<CompareRequest | null>(() => {
+    if (!serverCompare || selectedYears.length === 0) return null;
+    return {
+      competition,
+      years: selectedYears,
+      international: internationalCompetition,
+      finals: finalsMode === "No" ? "No" : "Yes",
+      minutesOver: minutesOverFilter,
+      minutesUnder: minutesUnderFilter,
+      scope: percentileScope,
+      p1: { player: player1, position: player1Position, teammate: teammate1, teammatePosition: teammate1Position, teammateMode: teammateMode1 },
+      p2: { player: player2, position: player2Position, teammate: teammate2, teammatePosition: teammate2Position, teammateMode: teammateMode2 },
+    };
+  }, [competition, finalsMode, internationalCompetition, minutesOverFilter, minutesUnderFilter, percentileScope, player1, player1Position, player2, player2Position, selectedYears, serverCompare, teammate1, teammate1Position, teammate2, teammate2Position, teammateMode1, teammateMode2]);
+  const compareKey = useMemo(() => (compareRequest ? compareQuery(compareRequest) : null), [compareRequest]);
+  const [compareResults, setCompareResults] = useState<Record<string, CompareResult>>({});
+  const [compareFailedKey, setCompareFailedKey] = useState<string | null>(null);
+  const [compareAttempt, setCompareAttempt] = useState(0);
+  const currentCompare = compareKey ? compareResults[compareKey] ?? compareCache.get(compareKey) : undefined;
+  const [shownCompare, setShownCompare] = useState<CompareResult | null>(null);
+  if (currentCompare && currentCompare !== shownCompare) setShownCompare(currentCompare);
+  const compareFailed = compareKey !== null && compareFailedKey === compareKey && !currentCompare;
+
+  useEffect(() => {
+    if (!compareRequest || !compareKey || compareCache.has(compareKey)) return;
+    const controller = new AbortController();
+    fetch(`/api/stats/compare?${compareKey}`, { signal: controller.signal })
+      .then((res) => (res.ok ? (res.json() as Promise<CompareResult>) : Promise.reject(new Error(`compare ${res.status}`))))
+      .then((result) => {
+        // Also file it under the resolved default players, which the view switches to next.
+        const resolvedKey = compareQuery({
+          ...compareRequest,
+          p1: { ...compareRequest.p1, player: result.resolved.player1 },
+          p2: { ...compareRequest.p2, player: result.resolved.player2 },
+        });
+        compareCache.set(compareKey, result);
+        compareCache.set(resolvedKey, result);
+        setCompareResults((prev) => ({ ...prev, [compareKey]: result, [resolvedKey]: result }));
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setCompareFailedKey(compareKey);
+      });
+    return () => controller.abort();
+  }, [compareAttempt, compareKey, compareRequest]);
+
+  const comparisonSourceData = serverCompare ? shownCompare?.rows ?? EMPTY_PLAYER_ROWS : allData;
+  const comparisonLoading = serverCompare ? !shownCompare && !compareFailed : loading;
+  const hasLoadedSelectedYears = serverCompare ? Boolean(currentCompare) : hasLoadedSelectedYearRows;
+
   const competitionData = useMemo(
-    () => competition === "international" ? allData.filter((row) => matchesInternationalCompetition(row, internationalCompetition)) : allData,
-    [allData, competition, internationalCompetition]
+    () => competition === "international" ? comparisonSourceData.filter((row) => matchesInternationalCompetition(row, internationalCompetition)) : comparisonSourceData,
+    [comparisonSourceData, competition, internationalCompetition]
   );
   const activePlayerImages = useMemo<PlayerImageRecord[]>(() => [
     ...competitionData.flatMap((row) => {
@@ -1126,8 +1196,8 @@ export function PlayerComparison({
         last_seen_match_date: typeof row.match_date === "string" ? row.match_date : null,
       }];
     }),
-    ...playerImages,
-  ], [competitionData, playerImages]);
+    ...(serverCompare ? shownCompare?.images ?? [] : playerImages),
+  ], [competitionData, playerImages, serverCompare, shownCompare]);
 
   // Filter pipeline
   const dfYear = useMemo(
@@ -1170,20 +1240,22 @@ export function PlayerComparison({
   const dfAllPositions = useMemo(() => filteredByMinutes, [filteredByMinutes]);
   const plotDf = useMemo(() => plotFilteredByMinutes, [plotFilteredByMinutes]);
 
-  const positions = useMemo(
+  const localPositions = useMemo(
     () => [...new Set(dfYearFinals.map((r) => r.Position))].filter(Boolean).sort(),
     [dfYearFinals]
   );
+  const positions = serverCompare ? shownCompare?.positions ?? EMPTY_STRINGS : localPositions;
 
   const fantasyRank = useMemo(() => buildFantasyRank(competitionData), [competitionData]);
 
-  const statList = useMemo(
+  const localStatList = useMemo(
     () =>
       (PLAYER_STATS as unknown as string[]).filter((s) =>
         df.some((r) => r[s] !== undefined)
       ),
     [df]
   );
+  const statList = serverCompare ? shownCompare?.statList ?? EMPTY_STRINGS : localStatList;
 
   const statsTablePositionOptions = statsTableFilterOptions.positions;
   const statsTableTeamOptions = statsTableFilterOptions.teams;
@@ -1209,6 +1281,8 @@ export function PlayerComparison({
   }, [activePlayerImages]);
 
   useEffect(() => {
+    // Compare never shows the stats table, so don't download it there.
+    if (playersView !== "stats") return;
     if (statsTableYears.length === 0) {
       setStatsTableAggregateRows([]);
       return;
@@ -1273,6 +1347,7 @@ export function PlayerComparison({
     statsTableTeam,
     statsTableYears,
     competition,
+    playersView,
   ]);
 
   const sortedStatsTableRows = useMemo(() => {
@@ -1316,20 +1391,6 @@ export function PlayerComparison({
     }));
   }, [syncUrl, navigateStats, statsTableSort]);
 
-  // Player selections
-  const [player1, setPlayer1] = useState("");
-  const [player2, setPlayer2] = useState("");
-  const [player1Position, setPlayer1Position] = useState("All");
-  const [player2Position, setPlayer2Position] = useState("All");
-  const [teammate1, setTeammate1] = useState("None");
-  const [teammate2, setTeammate2] = useState("None");
-  const [teammate1Position, setTeammate1Position] = useState("All");
-  const [teammate2Position, setTeammate2Position] = useState("All");
-  const [teammateMode1, setTeammateMode1] = useState<TeammateMode>("both");
-  const [teammateMode2, setTeammateMode2] = useState<TeammateMode>("both");
-  const [stat1, setStat1] = useState("All Run Metres");
-  const [stat2, setStat2] = useState("Kicking Metres");
-  const [wwYear, setWwYear] = useState(selectedYears[0] ?? "");
   const [hasRestoredStatsState, setHasRestoredStatsState] = useState(syncUrl);
 
   useEffect(() => {
@@ -1556,12 +1617,12 @@ export function PlayerComparison({
   }, [statsTableYears.length, unlockedYears]);
 
   useEffect(() => {
-    if (playersView !== "comparison") return;
+    if (playersView !== "comparison" || serverCompare) return;
     const neededYears = [...new Set(selectedYears)];
     const missingSelectedYears = neededYears.filter((year) => !loadedYears.has(year));
     if (missingSelectedYears.length === 0) return;
     void loadYears(missingSelectedYears);
-  }, [loadYears, loadedYears, selectedYears, playersView]);
+  }, [loadYears, loadedYears, selectedYears, playersView, serverCompare]);
 
   useEffect(() => {
     const validYears = selectedYears.filter((year) => unlockedYears.includes(year));
@@ -1597,19 +1658,21 @@ export function PlayerComparison({
     });
   }, [fantasyRank]);
 
-  const p1PlayerOptions = useMemo(() => {
+  const localP1PlayerOptions = useMemo(() => {
     const pool = player1Position === "All"
       ? df
       : df.filter((r) => r.Position === player1Position);
     return sortPlayersByRank([...new Set(pool.map((r) => r.Name))]);
   }, [df, player1Position, sortPlayersByRank]);
 
-  const p2PlayerOptions = useMemo(() => {
+  const localP2PlayerOptions = useMemo(() => {
     const pool = player2Position === "All"
       ? df
       : df.filter((r) => r.Position === player2Position);
     return sortPlayersByRank([...new Set(pool.map((r) => r.Name))]);
   }, [df, player2Position, sortPlayersByRank]);
+  const p1PlayerOptions = serverCompare ? shownCompare?.p1Options ?? EMPTY_STRINGS : localP1PlayerOptions;
+  const p2PlayerOptions = serverCompare ? shownCompare?.p2Options ?? EMPTY_STRINGS : localP2PlayerOptions;
 
   const hasPlayer1 = player1 !== "" && player1 !== "None";
   const hasPlayer2 = player2 !== "None";
@@ -1631,21 +1694,23 @@ export function PlayerComparison({
   const teammate1Label = withPositionLabel(effectiveP1Teammate, effectiveP1TeammatePosition);
   const teammate2Label = withPositionLabel(teammate2, teammate2Position);
 
-  const tm1Options = useMemo(
+  const localTm1Options = useMemo(
     () =>
       hasPlayer1 && player1
         ? getTeammateOptions(player1, dfYearFinals, fantasyRank)
         : [],
     [hasPlayer1, player1, dfYearFinals, fantasyRank]
   );
-  const tm2Options = useMemo(
+  const localTm2Options = useMemo(
     () =>
       hasPlayer2
         ? getTeammateOptions(player2, dfYearFinals, fantasyRank)
         : [],
     [hasPlayer2, player2, dfYearFinals, fantasyRank]
   );
-  const hasLoadedData = allData.length > 0;
+  const tm1Options = serverCompare ? shownCompare?.tm1Options ?? EMPTY_STRINGS : localTm1Options;
+  const tm2Options = serverCompare ? shownCompare?.tm2Options ?? EMPTY_STRINGS : localTm2Options;
+  const hasLoadedData = serverCompare ? Boolean(currentCompare) : allData.length > 0;
 
   useEffect(() => {
     if (!hasRestoredStatsState || !hasLoadedSelectedYears) return;
@@ -1684,7 +1749,6 @@ export function PlayerComparison({
       : findPreferredPlayer(p1PlayerOptions, DEFAULT_PLAYER_1_CANDIDATES);
     if (nextPlayer1 !== player1) {
       setPlayer1(nextPlayer1);
-      return;
     }
 
     if (player2 === "None") return;
@@ -1861,6 +1925,14 @@ export function PlayerComparison({
   );
 
   const percentileResults = useMemo(() => {
+    if (serverCompare) {
+      const pick = (results: CompareResult["p1Percentiles"], entity: string) =>
+        statsToShow.flatMap((stat) => results.filter((r) => r.stat === stat).map((r) => ({ ...r, entity })));
+      return [
+        ...pick(shownCompare?.p1Percentiles ?? [], effectiveP1Label),
+        ...(hasTwoPlayers ? pick(shownCompare?.p2Percentiles ?? [], player2Label) : []),
+      ];
+    }
     const primaryPosition = (rows: PlayerStat[]): string | null => {
       if (rows.length === 0) return null;
       const counts = new Map<string, number>();
@@ -1892,7 +1964,7 @@ export function PlayerComparison({
       );
     }
     return results;
-  }, [effectiveP1, effectiveP1Label, p1Rows, p1AllRows, hasTwoPlayers, player2, player2Label, p2Rows, p2AllRows, dfAllPositions, percentileScope, statsToShow]);
+  }, [effectiveP1, effectiveP1Label, p1Rows, p1AllRows, hasTwoPlayers, player2, player2Label, p2Rows, p2AllRows, dfAllPositions, percentileScope, statsToShow, serverCompare, shownCompare]);
 
   const recentFormResults = useMemo(() => {
     const results = computeRecentForm(effectiveP1, p1Rows, statsToShow).map((r) => ({
@@ -2296,7 +2368,10 @@ export function PlayerComparison({
             </label>
 </StatsFilterBar>
       ) : null}
-      {playersView === "comparison" && loading && (
+      {playersView === "comparison" && compareFailed && (
+        <DataState onRetry={() => { setCompareFailedKey(null); setCompareAttempt((count) => count + 1); }}>Player comparison could not load.</DataState>
+      )}
+      {playersView === "comparison" && comparisonLoading && (
         <div className="flex justify-center py-6 md:py-8">
           <span
             aria-label="Loading"
@@ -2305,7 +2380,7 @@ export function PlayerComparison({
           />
         </div>
       )}
-      {playersView === "comparison" && !loading && competitionData.length === 0 && (
+      {playersView === "comparison" && !comparisonLoading && !compareFailed && (serverCompare ? p1PlayerOptions.length === 0 : competitionData.length === 0) && (
         <div className="rounded-lg border border-nrl-border bg-nrl-panel p-6 text-center text-nrl-muted">
           <div>No data available for the selected season.</div>
         </div>

@@ -79,3 +79,90 @@ export function roundByRoundSlots(points: RoundByRoundPoint[], rounds: number[])
 /** Page frame for the Round by Round chart (viewBox units). */
 export const ROUND_BY_ROUND_FRAME = { height: 300, top: 20, bottom: 48, left: 48, right: 16 } as const;
 export const roundByRoundWidth = (roundCount: number) => Math.max(720, roundCount * 34 + 64);
+
+/** Everything the Game by game view lets a visitor change. */
+export type GameByGameOptions = {
+  entity: "Players" | "Teams";
+  stat: RoundStat;
+  team: string;
+  search: string;
+  /** Teams only: show what opponents did against each team. */
+  against: boolean;
+  minGames: number;
+  minMinutes: number;
+  window: number;
+  order: "Game average" | "Volatility" | "Games" | "Name";
+  descending: boolean;
+  limit: number;
+};
+
+/**
+ * The Game by game list: one series per player or team, filtered, sorted and cut to
+ * `limit`. Runs on the server (/api/stats/game-by-game) so the browser receives only
+ * the series it draws, not the season's game rows.
+ */
+export function buildGameByGame(rows: RoundRow[], options: GameByGameOptions) {
+  const { entity, stat, search, against, minGames, minMinutes, window, order, descending, limit } = options;
+  const teams = ["All teams", ...new Set(rows.map((row) => row.Team).filter(Boolean).sort())];
+  const team = teams.includes(options.team) ? options.team : "All teams";
+  const query = search.trim().toLowerCase();
+  const groups = new Map<string, RoundRow[]>();
+  for (const row of rows) {
+    if (team !== "All teams" && row.Team !== team) continue;
+    if (entity === "Players" && (row as PlayerStat)["Mins Played"] < minMinutes) continue;
+    const name = entity === "Players" ? (row as PlayerStat).Name : row.Team;
+    if (!name || !name.toLowerCase().includes(query)) continue;
+    const group = groups.get(name) ?? [];
+    group.push(row);
+    groups.set(name, group);
+  }
+  const series = [...groups].map(([name, group]) => {
+    const teamAgainst = entity === "Teams" && against;
+    const points = buildRoundByRound(teamAgainst ? rows : group, entity, name, stat, teamAgainst);
+    return { name, points, ...gameTrend(points, window) };
+  }).filter((item) => item.games >= minGames && item.games > 0)
+    .sort((a, b) => {
+      const difference = order === "Name" ? a.name.localeCompare(b.name) : order === "Games" ? a.games - b.games : order === "Volatility" ? (a.volatility ?? 0) - (b.volatility ?? 0) : a.average - b.average;
+      return (descending ? -difference : difference) || a.name.localeCompare(b.name);
+    });
+  return { teams, team, total: series.length, series: series.slice(0, limit) };
+}
+
+export type GameByGameResult = ReturnType<typeof buildGameByGame>;
+
+const ORDERS = ["Game average", "Volatility", "Games", "Name"] as const;
+
+function bounded(value: string | null, min: number, max: number, fallback: number): number | null {
+  if (value === null) return fallback;
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed >= min && parsed <= max ? parsed : null;
+}
+
+/** Query string for the Game by game route; the inverse of parseGameByGameQuery. */
+export function gameByGameQuery(competition: string, years: string, options: GameByGameOptions): string {
+  return new URLSearchParams({
+    competition, years, entity: options.entity, stat: options.stat, team: options.team, search: options.search.trim(),
+    against: options.against ? "1" : "0", minGames: String(options.minGames), minMinutes: String(options.minMinutes),
+    window: String(options.window), order: options.order, dir: options.descending ? "desc" : "asc", limit: String(options.limit),
+  }).toString();
+}
+
+export function parseGameByGameQuery(params: URLSearchParams): (GameByGameOptions & { years: string[] }) | null {
+  const years = (params.get("years") ?? "").split(",").filter(Boolean);
+  const entity = params.get("entity");
+  const stat = params.get("stat");
+  const order = params.get("order");
+  const minGames = bounded(params.get("minGames"), 1, 200, 4);
+  const minMinutes = bounded(params.get("minMinutes"), 0, 100, 10);
+  const window = bounded(params.get("window"), 1, 20, 5);
+  const limit = bounded(params.get("limit"), 1, 2000, 20);
+  if (!years.length || years.length > 12 || years.some((year) => !/^\d{4}$/.test(year))
+    || (entity !== "Players" && entity !== "Teams") || !stat || !(stat in ROUND_BY_ROUND_STATS)
+    || !order || !(ORDERS as readonly string[]).includes(order)
+    || minGames === null || minMinutes === null || window === null || limit === null) return null;
+  return {
+    years, entity, stat: stat as RoundStat, team: (params.get("team") ?? "All teams").slice(0, 80),
+    search: (params.get("search") ?? "").slice(0, 80), against: params.get("against") === "1",
+    minGames, minMinutes, window, order: order as GameByGameOptions["order"], descending: params.get("dir") !== "asc", limit,
+  };
+}

@@ -4,6 +4,9 @@ import type { TeamQuadrantPoint } from "@/lib/charts/scatter-layout";
 import { canonicalPlayerName, type PlayerAttackComparisonStat, type PlayerAttackPosition, type PlayerGameWindow } from "@/lib/data/player-attack";
 import type { PlayerStat, TeamStat } from "@/lib/data/types";
 import { FINALS_MAP } from "@/lib/data/constants";
+import { isUsablePlayerImageUrl, normalisePlayerImageUrl } from "@/lib/data/player-images";
+import { buildAttackRatingPoints, type AttackRatingPoint, type TeamAttackComparisonStat, type TeamAttackTotalStat, type TeamDefenceConcededStat } from "@/lib/data/attack-ratings";
+import type { TeamPostMatchStatPoint } from "@/lib/data/post-match-team-metrics";
 
 export type OptionalPlayerComparisonStat = PlayerAttackComparisonStat | "None";
 export type FormWindow = 1 | 3 | 5;
@@ -191,4 +194,230 @@ export function forSelectedRound<T>(rows: T[], selectedRound: string, getRound: 
     const value = roundNumber(getRound(row));
     return value === requestedRound;
   });
+}
+
+export const INTERNATIONAL_COMPETITIONS = [
+  { value: "All Internationals", label: "All", id: null },
+  { value: "Pacific Championships", label: "Pacific Champs", id: 195 },
+  { value: "RLWC", label: "RLWC", id: 131 },
+  { value: "International", label: "International", id: 133 },
+] as const;
+
+export function matchesInternationalCompetition(row: unknown, selection: string): boolean {
+  const option = INTERNATIONAL_COMPETITIONS.find((item) => item.value === selection);
+  const competitionId = row && typeof row === "object" ? (row as { competition_id?: unknown }).competition_id : null;
+  return option?.id == null || Number(competitionId) === option.id;
+}
+
+export type TeamStatsComparisonStat = TeamAttackComparisonStat | TeamDefenceConcededStat;
+export type TeamStatsRatingPoint = AttackRatingPoint & Pick<TeamPostMatchStatPoint, "attackingRuckRating" | "defensiveRuckRating" | "ruckDominanceRating" | "ptbRating" | "contactRating" | "defenseRating">;
+
+export function perGameAttackStat(stat: TeamAttackTotalStat) {
+  return {
+    axisLabel: `${stat.toUpperCase()} PER GAME`,
+    metricLabel: `${stat}/game`,
+    description: `Average ${stat.toLowerCase()} per game.`,
+    minPadding: stat.includes("metres") ? 5 : 0.5,
+    value: (point: AttackRatingPoint) => point.games > 0 ? point.totals[stat] / point.games : 0,
+  };
+}
+
+export const TEAM_ATTACK_STAT_META: Record<TeamStatsComparisonStat, {
+  axisLabel: string;
+  metricLabel: string;
+  description: string;
+  minPadding: number;
+  value: (point: TeamStatsRatingPoint) => number | null;
+}> = {
+  Disruptions: perGameAttackStat("Disruptions"),
+  "Line breaks": perGameAttackStat("Line breaks"),
+  "Run metres per run": {
+    axisLabel: "RUN METRES PER RUN",
+    metricLabel: "Run metres/run",
+    description: "All run metres divided by runs.",
+    minPadding: 0.25,
+    value: (point) => point.runMetresPerRun,
+  },
+  Tries: perGameAttackStat("Tries"),
+  Points: perGameAttackStat("Points"),
+  Margin: {
+    axisLabel: "AVERAGE MARGIN",
+    metricLabel: "Margin/game",
+    description: "Average points differential per game. Positive is better.",
+    minPadding: 1,
+    value: (point) => point.margin,
+  },
+  Possession: {
+    axisLabel: "POSSESSION",
+    metricLabel: "Possession",
+    description: "Average possession percentage per game.",
+    minPadding: 1,
+    value: (point) => point.games > 0 ? point.totals.Possession / point.games : 0,
+  },
+  "Completion rate": {
+    axisLabel: "COMPLETION RATE",
+    metricLabel: "Completion rate",
+    description: "Average completion rate per game.",
+    minPadding: 1,
+    value: (point) => point.completionRate,
+  },
+  "Time in possession": {
+    axisLabel: "TIME IN POSSESSION PER GAME (MIN)",
+    metricLabel: "Time in possession/game",
+    description: "Average minutes in possession per game.",
+    minPadding: 1,
+    value: (point) => point.games > 0 ? point.totals["Time in possession"] / point.games : 0,
+  },
+  Runs: perGameAttackStat("Runs"),
+  Passes: perGameAttackStat("Passes"),
+  "Pass to run ratio": {
+    axisLabel: "PASS TO RUN RATIO",
+    metricLabel: "Pass/run",
+    description: "Passes divided by runs.",
+    minPadding: 0.05,
+    value: (point) => point.totals.Runs > 0 ? point.totals.Passes / point.totals.Runs : null,
+  },
+  Receipts: perGameAttackStat("Receipts"),
+  "Run metres": perGameAttackStat("Run metres"),
+  "Post-contact metres": perGameAttackStat("Post-contact metres"),
+  "Try assists": perGameAttackStat("Try assists"),
+  Offloads: perGameAttackStat("Offloads"),
+  "Tackle breaks": perGameAttackStat("Tackle breaks"),
+  "Line break assists": perGameAttackStat("Line break assists"),
+  Kicks: perGameAttackStat("Kicks"),
+  "Kicking metres": perGameAttackStat("Kicking metres"),
+  "Forced drop outs": perGameAttackStat("Forced drop outs"),
+  PTB: {
+    axisLabel: "AVERAGE PTB SPEED",
+    metricLabel: "PTB",
+    description: "Average play-the-ball speed in seconds.",
+    minPadding: 0.1,
+    value: (point) => point.ptb > 0 ? point.ptb : null,
+  },
+  "Attacking Ruck Rating": {
+    axisLabel: "ATTACKING RUCK RATING",
+    metricLabel: "Attacking Ruck Rating",
+    description: "Measures how much more post-contact metres and faster play-the-balls a team produces than the model expects for its carry mix and opposition. It weights post-contact metres 75% and play-the-ball speed 25%.",
+    minPadding: 2,
+    value: (point) => point.attackingRuckRating,
+  },
+  "Defensive Ruck Rating": {
+    axisLabel: "DEFENSIVE RUCK RATING",
+    metricLabel: "Defensive Ruck Rating",
+    description: "Measures how well a team suppresses opponent post-contact metres, slows play-the-balls and prevents tackle breaks and offloads. Those components are weighted 60%, 25% and 15%.",
+    minPadding: 2,
+    value: (point) => point.defensiveRuckRating,
+  },
+  "PTB Rating": {
+    axisLabel: "PTB RATING",
+    metricLabel: "PTB Rating",
+    description: "Expected PTB seconds minus actual PTB seconds. Positive is faster than expected.",
+    minPadding: 0.1,
+    value: (point) => point.ptbRating,
+  },
+  "Contact Rating": {
+    axisLabel: "CONTACT RATING",
+    metricLabel: "Contact Rating",
+    description: "Opponent tackle breaks and offloads per 100 opponent runs.",
+    minPadding: 1,
+    value: (point) => point.contactRating ?? point.disruptionRate,
+  },
+  "Line Defense Rating": {
+    axisLabel: "LINE DEFENSE RATING",
+    metricLabel: "Line Defense Rating",
+    description: "Context-adjusted line-break prevention rating, centred on 50.",
+    minPadding: 2,
+    value: (point) => point.defenseRating,
+  },
+  Tackles: perGameAttackStat("Tackles"),
+  "Missed tackles": perGameAttackStat("Missed tackles"),
+  Penalties: perGameAttackStat("Penalties"),
+  "Ruck infringements": perGameAttackStat("Ruck infringements"),
+  Errors: perGameAttackStat("Errors"),
+};
+
+export function teamMatchStatValue(row: TeamStat, stat: TeamAttackComparisonStat): number {
+  const point = buildAttackRatingPoints([row], "games")[0];
+  if (!point) return 0;
+  const value = TEAM_ATTACK_STAT_META[stat].value(point as TeamStatsRatingPoint);
+  return value !== null && Number.isFinite(value) ? value : 0;
+}
+
+export function playerTeamGameKey(row: Pick<PlayerStat | TeamStat, "Year" | "Round" | "Team">): string {
+  return `${row.Year}|${row.Round}|${row.Team}`;
+}
+
+export function buildPlayerVsTeamPoints(
+  playerRows: PlayerStat[],
+  teamRows: TeamStat[],
+  position: PlayerAttackPosition,
+  playerStat: PlayerAttackComparisonStat,
+  teamStat: TeamAttackComparisonStat,
+  selectedPlayer: string,
+  gameWindow: PlayerGameWindow,
+  minimumGamesOverride?: number
+): TeamQuadrantPoint[] {
+  const teamGames = new Map(teamRows.map((row) => [playerTeamGameKey(row), row]));
+  const players = new Map<string, PlayerStat[]>();
+
+  for (const row of playerRows) {
+    if (formPositionFromRow(row) !== position) continue;
+    const player = canonicalPlayerName(row.Name);
+    if (!player || (selectedPlayer !== "All players" && player !== selectedPlayer)) continue;
+    if (!teamGames.has(playerTeamGameKey(row))) continue;
+    players.set(player, [...(players.get(player) ?? []), row]);
+  }
+
+  return [...players.entries()].flatMap(([player, rows]): TeamQuadrantPoint[] => {
+    const sorted = [...rows].sort((left, right) => Number(left.Round) - Number(right.Round));
+    const sample = gameWindow === null ? sorted : sorted.length >= gameWindow ? sorted.slice(-gameWindow) : [];
+    const minimumGames = minimumGamesOverride ?? (selectedPlayer === "All players" ? gameWindow ?? 4 : gameWindow ?? 1);
+    if (sample.length < minimumGames) return [];
+
+    if (selectedPlayer !== "All players") {
+      return sample.map((row) => {
+        const teamRow = teamGames.get(playerTeamGameKey(row))!;
+        return {
+          id: `${playerTeamGameKey(row)}|${player}|player-v-team|${playerStat}|${teamStat}`,
+          team: player,
+          year: String(row.Year),
+          roundLabel: String(row.Round_Label || row.Round),
+          opponent: row.Opponent,
+          games: 1,
+          xValue: teamMatchStatValue(teamRow, teamStat),
+          yValue: numericStat(row, playerStat),
+          detail: String(row.Team),
+        };
+      });
+    }
+
+    const teamTotal = sample.reduce((sum, row) => sum + teamMatchStatValue(teamGames.get(playerTeamGameKey(row))!, teamStat), 0);
+    const playerTotal = sample.reduce((sum, row) => sum + numericStat(row, playerStat), 0);
+    const teams = [...new Set(sample.map((row) => String(row.Team)))];
+    return [{
+      id: `${player}|${position}|player-v-team|${playerStat}|${teamStat}`,
+      team: player,
+      year: String(sample[0].Year),
+      roundLabel: "Season",
+      opponent: null,
+      games: sample.length,
+      xValue: teamTotal / sample.length,
+      yValue: playerTotal / sample.length,
+      detail: teams.join(" / "),
+    }];
+  }).sort((left, right) => right.yValue - left.yValue || left.team.localeCompare(right.team));
+}
+
+export function normalisePlayerName(value: string): string {
+  return value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+export function playerTeamImageKey(player: string, team: string): string {
+  return `${normalisePlayerName(team)}|${normalisePlayerName(player)}`;
+}
+
+export function competitionImageUrl(row: PlayerStat): string | null {
+  const candidates = [row.head_image, row.body_image];
+  const source = candidates.find(isUsablePlayerImageUrl);
+  return source ? normalisePlayerImageUrl(source) : null;
 }

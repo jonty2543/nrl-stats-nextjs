@@ -5,7 +5,6 @@ import { PlayerComparison } from "@/components/views/player-comparison";
 import { getServerProPlotAccess } from "@/lib/access/pro-access-server";
 import { isAccessibleSeason } from "@/lib/access/season-access";
 import { buildStatsTableCache, selectPlayerStatsTableRows } from "@/lib/data/stats-table-cache";
-import { isPublicStatsRequest } from "@/lib/data/cdn-cache";
 
 const DEFAULT_STATS_TABLE_YEAR = "2026";
 
@@ -39,7 +38,7 @@ export async function PlayersView({ state, comparisonMode = false }: { state: St
   const originAvailableYearsPromise = proAccessPromise.then((canAccess) =>
     canAccess ? fetchAvailableYears("origin") : Promise.resolve([])
   );
-  const playerImagesPromise = fetchPlayerImages();
+  const playerImagesPromise = comparisonMode ? Promise.resolve([]) : fetchPlayerImages();
   const teamLogosPromise = fetchTeamLogos();
   const [canBypassPlotGate, availableYears] = await Promise.all([
     proAccessPromise,
@@ -56,7 +55,10 @@ export async function PlayersView({ state, comparisonMode = false }: { state: St
     : yearPool.includes(DEFAULT_STATS_TABLE_YEAR)
     ? [DEFAULT_STATS_TABLE_YEAR]
     : defaultRecentYears(yearPool);
-  const initialDataPromise = initialYears.length > 0 ? fetchPlayerStats(initialYears, competition) : Promise.resolve([]);
+  // Only the NRL stats table is built here; Compare gets its numbers from /api/stats/compare.
+  const initialDataPromise = initialYears.length > 0 && !comparisonMode && competition === "nrl"
+    ? fetchPlayerStats(initialYears, competition)
+    : Promise.resolve([]);
   const [playerImages, teamLogos, initialData, cupAvailableYears, internationalAvailableYears, originAvailableYears] = await Promise.all([
     playerImagesPromise,
     teamLogosPromise,
@@ -86,11 +88,12 @@ export async function PlayersView({ state, comparisonMode = false }: { state: St
       initialSortDirection={state.dir}
       comparisonMode={comparisonMode}
       syncUrl
-      // Compare loads public seasons from the CDN-cached API after load, keeping game rows out of the HTML.
-      initialData={comparisonMode && !isPublicStatsRequest(competition, initialYears) ? initialData : []}
+      // Compare is served by /api/stats/compare, keeping game rows out of the HTML.
+      initialData={[]}
       initialStatsTable={comparisonMode || competition !== "nrl" ? undefined : initialStatsTable}
       initialStatsTableQueryKey={statsTableQueryKey(initialYears)}
-      playerImages={playerImages}
+      // Compare gets images for the players it shows from /api/stats/compare.
+      playerImages={comparisonMode ? [] : playerImages}
       teamLogos={teamLogos}
       availableYears={availableYears}
       cupAvailableYears={cupAvailableYears}

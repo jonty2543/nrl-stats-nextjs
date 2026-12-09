@@ -12,8 +12,8 @@ import { PlayerImageWithFallback } from "@/components/ui/player-image-with-fallb
 import { Select } from "@/components/ui/select"
 import { SeasonSelect } from "@/components/filters/season-select"
 import { playerSlug } from "@/lib/data/player-slug"
-import type { PlayerStat, TeamStat } from "@/lib/data/types"
-import type { PlayerImageRecord } from "@/lib/supabase/queries"
+import type { TeamStat } from "@/lib/data/types"
+import { buildTeamRankings, playerRankingQuery, type RankingEntry, INTERNATIONAL_COMPETITIONS, matchesInternationalCompetition, STAT_OPTIONS, TEAM_STAT_OPTIONS, type FormWindow, type SortDirection, type StatOption, type ValueMode } from "@/lib/data/rankings"
 
 interface RankingsDashboardProps {
   initialCompetition?: RankingCompetition
@@ -21,9 +21,7 @@ interface RankingsDashboardProps {
   initialSort?: string | null
   initialSortDirection?: SortDirection
   selectedYear: string
-  playerRows: PlayerStat[]
   teamRows: TeamStat[]
-  playerImages: PlayerImageRecord[]
   teamLogos: Record<string, string>
   availableYears: string[]
   cupAvailableYears: string[]
@@ -33,40 +31,12 @@ interface RankingsDashboardProps {
 }
 
 interface CompetitionRows {
-  playerRows?: PlayerStat[]
   teamRows?: TeamStat[]
 }
 
-type ValueMode = "average" | "total"
 type RankingView = "players" | "teams"
 type RankingSection = "rankings" | "form"
-type FormWindow = 1 | 3 | 5
-type SortDirection = "asc" | "desc"
 type RankingCompetition = "nrl" | "cup" | "international" | "origin"
-
-interface StatOption {
-  key: string
-  label: string
-}
-
-interface RankingEntry {
-  name: string
-  team: string
-  games: number
-  value: number
-  statValue: number
-  perStatValue: number | null
-  seasonValue: number
-  priorValue: number | null
-  recentValue: number | null
-  imageSources: string[]
-}
-
-interface RankingGame {
-  round: number
-  value: number
-  perValue: number | null
-}
 
 interface RankingDiscoveryOption {
   id: string
@@ -83,85 +53,6 @@ interface RankingDiscoveryOption {
 
 const POSITION_ORDER = ["Fullback", "Winger", "Centre", "Half", "Edge", "Middle", "Hooker"]
 const POSITION_FILTERS = ["All Positions", ...POSITION_ORDER]
-
-const INTERNATIONAL_COMPETITIONS = [
-  { value: "All Internationals", label: "All", id: null },
-  { value: "Pacific Championships", label: "Pacific Champs", id: 195 },
-  { value: "RLWC", label: "RLWC", id: 131 },
-  { value: "International", label: "International", id: 133 },
-] as const
-
-function matchesInternationalCompetition(row: PlayerStat | TeamStat, selection: string): boolean {
-  const option = INTERNATIONAL_COMPETITIONS.find((item) => item.value === selection)
-  return option?.id == null || Number(row.competition_id) === option.id
-}
-
-const RANKING_EXCLUDED_STAT_KEYS = new Set([
-  "Average Play The Ball Speed",
-  "Passes To Run Ratio",
-  "Tackle Efficiency",
-])
-
-const RAW_STAT_OPTIONS: StatOption[] = [
-  { key: "Mins Played", label: "Minutes" },
-  { key: "Points", label: "Points" },
-  { key: "Tries", label: "Tries" },
-  { key: "Conversions", label: "Conversions" },
-  { key: "Conversion Attempts", label: "Conversion Attempts" },
-  { key: "Penalty Goals", label: "Penalty Goals" },
-  { key: "1 Point Field Goals", label: "1 Point Field Goals" },
-  { key: "2 Point Field Goals", label: "2 Point Field Goals" },
-  { key: "Fantasy", label: "Fantasy" },
-  { key: "All Run Metres", label: "Run Metres" },
-  { key: "All Runs", label: "Runs" },
-  { key: "Post Contact Metres", label: "Post Contact Metres" },
-  { key: "Kick Return Metres", label: "Kick Return Metres" },
-  { key: "Line Breaks", label: "Line Breaks" },
-  { key: "Line Break Assists", label: "Line Break Assists" },
-  { key: "Try Assists", label: "Try Assists" },
-  { key: "Tackle Breaks", label: "Tackle Breaks" },
-  { key: "Hit Ups", label: "Hit Ups" },
-  { key: "Play The Ball", label: "Play The Ball" },
-  { key: "Average Play The Ball Speed", label: "Average PTB Speed" },
-  { key: "Dummy Half Runs", label: "Dummy Half Runs" },
-  { key: "Dummy Half Run Metres", label: "Dummy Half Run Metres" },
-  { key: "One on One Steal", label: "One on One Steals" },
-  { key: "Offloads", label: "Offloads" },
-  { key: "Dummy Passes", label: "Dummy Passes" },
-  { key: "Passes", label: "Passes" },
-  { key: "Receipts", label: "Receipts" },
-  { key: "Passes To Run Ratio", label: "Passes To Run Ratio" },
-  { key: "Tackle Efficiency", label: "Tackle Efficiency" },
-  { key: "Tackles Made", label: "Tackles Made" },
-  { key: "Missed Tackles", label: "Missed Tackles" },
-  { key: "Ineffective Tackles", label: "Ineffective Tackles" },
-  { key: "Intercepts", label: "Intercepts" },
-  { key: "Kicks Defused", label: "Kicks Defused" },
-  { key: "Kicks", label: "Kicks" },
-  { key: "Kicking Metres", label: "Kicking Metres" },
-  { key: "Forced Drop Outs", label: "Forced Drop Outs" },
-  { key: "Bomb Kicks", label: "Bomb Kicks" },
-  { key: "Grubbers", label: "Grubbers" },
-  { key: "40/20", label: "40/20s" },
-  { key: "20/40", label: "20/40s" },
-  { key: "Cross Field Kicks", label: "Cross Field Kicks" },
-  { key: "Kicked Dead", label: "Kicked Dead" },
-  { key: "Errors", label: "Errors" },
-  { key: "Handling Errors", label: "Handling Errors" },
-  { key: "One on One Lost", label: "One on One Lost" },
-  { key: "Penalties", label: "Penalties" },
-  { key: "Ruck Infringements", label: "Ruck Infringements" },
-  { key: "Inside 10 Metres", label: "Inside 10 Metres" },
-  { key: "On Report", label: "On Report" },
-  { key: "Sin Bins", label: "Sin Bins" },
-  { key: "Send Offs", label: "Send Offs" },
-]
-
-const STAT_OPTIONS = RAW_STAT_OPTIONS.filter((option) => !RANKING_EXCLUDED_STAT_KEYS.has(option.key))
-
-const TEAM_STAT_OPTIONS = STAT_OPTIONS.filter(
-  (option) => !["Mins Played", "Fantasy"].includes(option.key)
-)
 
 const RANKING_SEARCH_STOP_WORDS = new Set(["a", "an", "and", "are", "by", "for", "has", "have", "i", "in", "is", "me", "of", "rank", "ranking", "rankings", "show", "the", "to", "want", "which", "who"])
 
@@ -269,137 +160,10 @@ function buildRankingSuggestions(query: string): RankingDiscoveryOption[] {
   })
 }
 
-function normalisePersonName(value: string): string {
-  return value.toLowerCase().replace(/[^a-z0-9 ]/g, "").replace(/\s+/g, " ").trim()
-}
-
-function normaliseTeamKey(value: string | null | undefined): string {
-  return String(value ?? "")
-    .replace(/-/g, " ")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim()
-}
-
-function parsePersonName(value: string): { first: string; last: string } {
-  const parts = normalisePersonName(value).split(" ").filter(Boolean)
-  if (parts.length === 0) return { first: "", last: "" }
-  return { first: parts[0], last: parts[parts.length - 1] }
-}
-
 function initialisedPlayerName(value: string): string {
   const parts = value.trim().split(/\s+/).filter(Boolean)
   if (parts.length < 2) return value.trim()
   return `${parts[0].charAt(0).toUpperCase()}. ${parts.slice(1).join(" ")}`
-}
-
-function toFiniteNumber(value: unknown): number | null {
-  if (typeof value === "number") return Number.isFinite(value) ? value : null
-  if (typeof value === "string") {
-    const parsed = Number(value.trim().replace(/,/g, ""))
-    return Number.isFinite(parsed) ? parsed : null
-  }
-  return null
-}
-
-function normaliseRemoteImageCandidates(value: string | null | undefined): string[] {
-  if (!value || typeof value !== "string") return []
-  const trimmed = value.trim()
-  if (!trimmed) return []
-
-  const out: string[] = []
-  const seen = new Set<string>()
-  const push = (candidate: string | null | undefined) => {
-    if (!candidate) return
-    const normalised = candidate.trim()
-    if (!normalised || seen.has(normalised)) return
-    seen.add(normalised)
-    out.push(normalised)
-  }
-
-  if (trimmed.startsWith("http://")) {
-    push(`https://${trimmed.slice("http://".length)}`)
-  }
-  if (trimmed.includes("/remote.axd?http://")) {
-    push(trimmed.replace("/remote.axd?http://", "/remote.axd?https://"))
-  }
-  const marker = "/remote.axd?"
-  const markerIndex = trimmed.indexOf(marker)
-  if (markerIndex >= 0) {
-    const nested = trimmed.slice(markerIndex + marker.length)
-    push(nested.startsWith("http://") ? `https://${nested.slice("http://".length)}` : nested)
-  }
-  push(trimmed)
-  return out
-}
-
-function buildPlayerImageSources(playerName: string, teamHint: string, rows: PlayerImageRecord[]): string[] {
-  const targetNorm = normalisePersonName(playerName)
-  const targetParsed = parsePersonName(playerName)
-  const teamNorm = normalisePersonName(teamHint)
-
-  const candidates = rows.filter((row) => {
-    const rowName = row.player ?? ""
-    if (!rowName) return false
-    const rowNorm = normalisePersonName(rowName)
-    if (rowNorm === targetNorm) return true
-    const parsed = parsePersonName(rowName)
-    return (
-      parsed.last &&
-      parsed.last === targetParsed.last &&
-      parsed.first[0] &&
-      parsed.first[0] === targetParsed.first[0]
-    )
-  })
-
-  const sorted = [...candidates].sort((a, b) => {
-    const aTeamMatch = a.team ? normalisePersonName(a.team) === teamNorm : false
-    const bTeamMatch = b.team ? normalisePersonName(b.team) === teamNorm : false
-    if (aTeamMatch !== bTeamMatch) return aTeamMatch ? -1 : 1
-
-    const aHasBody = Boolean(a.cached_body_image || a.body_image)
-    const bHasBody = Boolean(b.cached_body_image || b.body_image)
-    if (aHasBody !== bHasBody) return aHasBody ? -1 : 1
-
-    return (b.last_seen_match_date ?? "").localeCompare(a.last_seen_match_date ?? "")
-  })
-
-  return sorted.flatMap((row) =>
-    [row.cached_head_image, row.head_image, row.cached_body_image, row.body_image].flatMap((source) =>
-      normaliseRemoteImageCandidates(source)
-    )
-  )
-}
-
-function buildTeamLogoSources(teamName: string, teamLogos: Record<string, string>): string[] {
-  const key = normaliseTeamKey(teamName)
-  if (!key) return []
-  const aliases: Record<string, string[]> = {
-    broncos: ["brisbane broncos"],
-    bulldogs: ["canterbury bulldogs", "canterbury bankstown bulldogs"],
-    raiders: ["canberra raiders"],
-    sharks: ["cronulla sharks", "cronulla sutherland sharks"],
-    titans: ["gold coast titans"],
-    "sea eagles": ["manly sea eagles", "manly warringah sea eagles"],
-    storm: ["melbourne storm"],
-    knights: ["newcastle knights"],
-    cowboys: ["north queensland cowboys"],
-    eels: ["parramatta eels"],
-    panthers: ["penrith panthers"],
-    rabbitohs: ["south sydney rabbitohs"],
-    dragons: ["st george illawarra dragons", "st george dragons"],
-    roosters: ["sydney roosters", "eastern suburbs roosters"],
-    warriors: ["new zealand warriors"],
-    tigers: ["wests tigers"],
-    dolphins: ["the dolphins", "dolphins"],
-  }
-
-  return [
-    teamLogos[teamName],
-    teamLogos[key],
-    ...((aliases[key] ?? []).map((alias) => teamLogos[alias])),
-    Object.entries(teamLogos).find(([logoKey]) => normaliseTeamKey(logoKey).includes(key))?.[1],
-  ].filter((source): source is string => Boolean(source))
 }
 
 function statLabel(key: string, options = STAT_OPTIONS): string {
@@ -421,10 +185,6 @@ function statInitials(key: string, options = STAT_OPTIONS): string {
     .filter(Boolean)
     .map((word) => word[0]?.toUpperCase() ?? "")
     .join("")
-}
-
-function getStatValue(row: PlayerStat | TeamStat, key: string): number | null {
-  return toFiniteNumber(row[key])
 }
 
 function formatRankingValue(value: number, isRatio: boolean): string {
@@ -469,222 +229,22 @@ function formChangeClass(value: number, statKey: string): string {
 
 
 
-function compareRankingEntries(direction: SortDirection) {
-  return (a: RankingEntry, b: RankingEntry) => {
-    const valueCompare = direction === "desc" ? b.value - a.value : a.value - b.value
-    return valueCompare || a.name.localeCompare(b.name)
-  }
-}
-
-function positionGroup(value: string): string {
-  const key = value.trim().toUpperCase()
-  if (["FB", "FULLBACK"].includes(key)) return "Fullback"
-  if (["WG", "W", "WING", "WINGER"].includes(key)) return "Winger"
-  if (["WFB"].includes(key)) return "Winger"
-  if (["CE", "C", "CTR", "CENTRE", "CENTER"].includes(key)) return "Centre"
-  if (["FE", "FIVE-EIGHTH", "FIVE EIGHTH", "HB", "HLF", "HALFBACK", "HALF"].includes(key)) return "Half"
-  if (["SR", "2RF", "EDG", "2ND ROW", "2ND-ROW", "SECOND ROW", "SECOND-ROW", "EDGE"].includes(key)) return "Edge"
-  if (["PR", "PROP", "LK", "LOCK", "MID", "MIDDLE"].includes(key)) return "Middle"
-  if (["HK", "HOK", "HOOKER"].includes(key)) return "Hooker"
-  return ""
-}
-
-function buildPlayerRankings(
-  rows: PlayerStat[],
-  images: PlayerImageRecord[],
-  mode: ValueMode,
-  statKey: string,
-  perStatKey: string,
-  minGames: number,
-  minMinutes: number,
-  positionFilter: string,
-  sortDirection: SortDirection,
-  formWindow: FormWindow | null,
-  minPriorGames: number
-): RankingEntry[] {
-  const byPlayer = new Map<string, { team: string; games: RankingGame[]; total: number; perTotal: number; latestRound: number; imageSources: string[] }>()
-
-  for (const row of rows) {
-    const name = typeof row.Name === "string" ? row.Name.trim() : ""
-    if (!name) continue
-    const rawPosition = typeof row.Position === "string" ? row.Position.trim() : ""
-    const position = rawPosition ? positionGroup(rawPosition) : ""
-    if (positionFilter !== "All Positions" && position !== positionFilter) continue
-    if ((toFiniteNumber(row["Mins Played"]) ?? 0) < minMinutes) continue
-
-    const value = getStatValue(row, statKey)
-    if (value == null) continue
-    const perValue = perStatKey ? getStatValue(row, perStatKey) : null
-    const current = byPlayer.get(name) ?? {
-      team: typeof row.Team === "string" ? row.Team : "",
-      games: [],
-      total: 0,
-      perTotal: 0,
-      latestRound: 0,
-      imageSources: [],
-    }
-
-    current.games.push({ round: toFiniteNumber(row.Round) ?? 0, value, perValue })
-    current.total += value
-    current.perTotal += perValue ?? 0
-    current.imageSources.push(
-      ...[row.cached_head_image, row.head_image, row.cached_body_image, row.body_image].flatMap((source) =>
-        normaliseRemoteImageCandidates(typeof source === "string" ? source : null)
-      )
-    )
-
-    const round = toFiniteNumber(row.Round) ?? 0
-    if (round >= current.latestRound) {
-      current.latestRound = round
-      current.team = typeof row.Team === "string" ? row.Team : current.team
-    }
-
-    byPlayer.set(name, current)
-  }
-
-  return [...byPlayer.entries()]
-    .map(([name, aggregate]) => {
-      if (aggregate.games.length < minGames || (formWindow && aggregate.games.length < formWindow + minPriorGames)) return null
-      if (perStatKey && aggregate.perTotal <= 0) return null
-
-      const seasonValue = perStatKey
-        ? aggregate.total / aggregate.perTotal
-        : mode === "average"
-          ? aggregate.total / aggregate.games.length
-          : aggregate.total
-      const orderedGames = formWindow ? [...aggregate.games].sort((a, b) => b.round - a.round) : []
-      const recentGames = formWindow ? orderedGames.slice(0, formWindow) : []
-      const priorGames = formWindow ? orderedGames.slice(formWindow) : []
-      const recentStatTotal = recentGames.reduce((sum, game) => sum + game.value, 0)
-      const recentPerTotal = recentGames.reduce((sum, game) => sum + (game.perValue ?? 0), 0)
-      const priorStatTotal = priorGames.reduce((sum, game) => sum + game.value, 0)
-      const priorPerTotal = priorGames.reduce((sum, game) => sum + (game.perValue ?? 0), 0)
-      if (formWindow && perStatKey && (recentPerTotal <= 0 || priorPerTotal <= 0)) return null
-      const recentValue = formWindow
-        ? perStatKey
-          ? recentStatTotal / recentPerTotal
-          : recentStatTotal / recentGames.length
-        : null
-      const priorValue = formWindow
-        ? perStatKey
-          ? priorStatTotal / priorPerTotal
-          : priorStatTotal / priorGames.length
-        : null
-      const value = recentValue == null || priorValue == null ? seasonValue : recentValue - priorValue
-
-      return {
-        name,
-        team: aggregate.team,
-        games: aggregate.games.length,
-        value,
-        statValue: aggregate.total,
-        perStatValue: perStatKey ? aggregate.perTotal : null,
-        seasonValue,
-        priorValue,
-        recentValue,
-        imageSources: [...new Set([...aggregate.imageSources, ...buildPlayerImageSources(name, aggregate.team, images)])],
-      }
-    })
-    .filter((entry): entry is RankingEntry => entry !== null)
-    .sort(compareRankingEntries(sortDirection))
-}
-
-function buildTeamRankings(
-  rows: TeamStat[],
-  teamLogos: Record<string, string>,
-  mode: ValueMode,
-  statKey: string,
-  perStatKey: string,
-  minGames: number,
-  sortDirection: SortDirection,
-  formWindow: FormWindow | null,
-  minPriorGames: number
-): RankingEntry[] {
-  const byTeam = new Map<string, { games: RankingGame[]; total: number; perTotal: number }>()
-
-  for (const row of rows) {
-    const team = typeof row.Team === "string" ? row.Team.trim() : ""
-    if (!team) continue
-
-    const value = getStatValue(row, statKey)
-    if (value == null) continue
-    const perValue = perStatKey ? getStatValue(row, perStatKey) : null
-    const current = byTeam.get(team) ?? { games: [], total: 0, perTotal: 0 }
-
-    current.games.push({ round: toFiniteNumber(row.Round) ?? 0, value, perValue })
-    current.total += value
-    current.perTotal += perValue ?? 0
-    byTeam.set(team, current)
-  }
-
-  return [...byTeam.entries()]
-    .map(([name, aggregate]) => {
-      if (aggregate.games.length < minGames || (formWindow && aggregate.games.length < formWindow + minPriorGames)) return null
-      if (perStatKey && aggregate.perTotal <= 0) return null
-
-      const seasonValue = perStatKey
-        ? aggregate.total / aggregate.perTotal
-        : mode === "average"
-          ? aggregate.total / aggregate.games.length
-          : aggregate.total
-      const orderedGames = formWindow ? [...aggregate.games].sort((a, b) => b.round - a.round) : []
-      const recentGames = formWindow ? orderedGames.slice(0, formWindow) : []
-      const priorGames = formWindow ? orderedGames.slice(formWindow) : []
-      const recentStatTotal = recentGames.reduce((sum, game) => sum + game.value, 0)
-      const recentPerTotal = recentGames.reduce((sum, game) => sum + (game.perValue ?? 0), 0)
-      const priorStatTotal = priorGames.reduce((sum, game) => sum + game.value, 0)
-      const priorPerTotal = priorGames.reduce((sum, game) => sum + (game.perValue ?? 0), 0)
-      if (formWindow && perStatKey && (recentPerTotal <= 0 || priorPerTotal <= 0)) return null
-      const recentValue = formWindow
-        ? perStatKey
-          ? recentStatTotal / recentPerTotal
-          : recentStatTotal / recentGames.length
-        : null
-      const priorValue = formWindow
-        ? perStatKey
-          ? priorStatTotal / priorPerTotal
-          : priorStatTotal / priorGames.length
-        : null
-      const value = recentValue == null || priorValue == null ? seasonValue : recentValue - priorValue
-
-      return {
-        name,
-        team: "",
-        games: aggregate.games.length,
-        value,
-        statValue: aggregate.total,
-        perStatValue: perStatKey ? aggregate.perTotal : null,
-        seasonValue,
-        priorValue,
-        recentValue,
-        imageSources: buildTeamLogoSources(name, teamLogos),
-      }
-    })
-    .filter((entry): entry is RankingEntry => entry !== null)
-    .sort(compareRankingEntries(sortDirection))
-}
-
-export function RankingsDashboard({ initialCompetition = "nrl", syncUrl = false, initialSort = null, initialSortDirection = "desc", selectedYear, playerRows, teamRows, playerImages, teamLogos, availableYears, cupAvailableYears, internationalAvailableYears, originAvailableYears, canAccessCup }: RankingsDashboardProps) {
+export function RankingsDashboard({ initialCompetition = "nrl", syncUrl = false, initialSort = null, initialSortDirection = "desc", selectedYear, teamRows, teamLogos, availableYears, cupAvailableYears, internationalAvailableYears, originAvailableYears, canAccessCup }: RankingsDashboardProps) {
   const navigateStats = useStatsNavigation()
   const [competition, setCompetition] = useState<RankingCompetition>(initialCompetition)
   const [activeYear, setActiveYear] = useState(selectedYear)
-  const [activePlayerRows, setActivePlayerRows] = useState<PlayerStat[]>(playerRows)
   const [activeTeamRows, setActiveTeamRows] = useState<TeamStat[]>(teamRows)
   const [competitionLoading, setCompetitionLoading] = useState(false)
-  // Empty rows mean the page left them to the CDN-cached API; the effect below fetches them after load.
-  const competitionRowsRef = useRef(new Map<string, CompetitionRows>([
-    [`${initialCompetition}:${selectedYear}`, {
-      ...(playerRows.length > 0 ? { playerRows } : {}),
-      ...(teamRows.length > 0 ? { teamRows } : {}),
-    }],
-  ]))
+  // Team rows only: player rankings come ranked from /api/stats/rankings.
+  const competitionRowsRef = useRef(new Map<string, CompetitionRows>(
+    teamRows.length > 0 ? [[`${initialCompetition}:${selectedYear}`, { teamRows }]] : []
+  ))
   const urlStateKey = `${initialCompetition}:${selectedYear}`
   const [appliedUrlState, setAppliedUrlState] = useState(urlStateKey)
   if (syncUrl && appliedUrlState !== urlStateKey) {
     setAppliedUrlState(urlStateKey)
     setCompetition(initialCompetition)
     setActiveYear(selectedYear)
-    setActivePlayerRows(playerRows)
     setActiveTeamRows(teamRows)
   }
   const competitionRequestsRef = useRef(new Map<string, Promise<CompetitionRows | null>>())
@@ -731,45 +291,24 @@ export function RankingsDashboard({ initialCompetition = "nrl", syncUrl = false,
   const loadCompetitionRows = useCallback((nextCompetition: RankingCompetition, nextYear: string, targetView: RankingView) => {
     const key = `${nextCompetition}:${nextYear}`
     const cachedRows = competitionRowsRef.current.get(key)
-    const needsPlayerRows = targetView === "players" && !cachedRows?.playerRows
-    const needsTeamRows = targetView === "teams" && !cachedRows?.teamRows
-    if (!needsPlayerRows && !needsTeamRows) return Promise.resolve(cachedRows ?? {})
+    if (targetView !== "teams" || cachedRows?.teamRows) return Promise.resolve(cachedRows ?? {})
 
-    const requestKey = `${key}:${targetView}`
-    const existingRequest = competitionRequestsRef.current.get(requestKey)
+    const existingRequest = competitionRequestsRef.current.get(key)
     if (existingRequest) return existingRequest
 
     const query = new URLSearchParams({ years: nextYear, competition: nextCompetition })
-    const request: Promise<CompetitionRows | null> = Promise.all([
-      needsPlayerRows ? fetch(`/api/player-stats?${query.toString()}`) : Promise.resolve(null),
-      needsTeamRows ? fetch(`/api/team-stats?${query.toString()}`) : Promise.resolve(null),
-    ])
-      .then(async ([playersResponse, teamsResponse]) => {
-        if (playersResponse && !playersResponse.ok) return null
-        if (teamsResponse && !teamsResponse.ok) return null
-        const [nextPlayerRows, nextTeamRows] = await Promise.all([
-          playersResponse ? playersResponse.json() as Promise<PlayerStat[]> : Promise.resolve(cachedRows?.playerRows),
-          teamsResponse ? teamsResponse.json() as Promise<TeamStat[]> : Promise.resolve(cachedRows?.teamRows),
-        ])
-        const rows = {
-          ...(cachedRows ?? {}),
-          ...(nextPlayerRows ? { playerRows: nextPlayerRows } : {}),
-          ...(nextTeamRows ? { teamRows: nextTeamRows } : {}),
-        }
+    const request: Promise<CompetitionRows | null> = fetch(`/api/team-stats?${query.toString()}`)
+      .then(async (response) => {
+        if (!response.ok) return null
+        const rows = { ...(cachedRows ?? {}), teamRows: await response.json() as TeamStat[] }
         competitionRowsRef.current.set(key, rows)
         return rows
       })
-      .finally(() => competitionRequestsRef.current.delete(requestKey))
+      .finally(() => competitionRequestsRef.current.delete(key))
 
-    competitionRequestsRef.current.set(requestKey, request)
+    competitionRequestsRef.current.set(key, request)
     return request
   }, [])
-
-  useEffect(() => {
-    if (!canAccessCup) return
-    const cupYear = cupAvailableYears.includes(selectedYear) ? selectedYear : cupAvailableYears[0]
-    if (cupYear) void loadCompetitionRows("cup", cupYear, "players")
-  }, [canAccessCup, cupAvailableYears, loadCompetitionRows, selectedYear])
 
   const changeCompetition = async (nextCompetition: RankingCompetition) => {
     if (competitionLoading) return
@@ -786,19 +325,16 @@ export function RankingsDashboard({ initialCompetition = "nrl", syncUrl = false,
     setMinPriorGames(shortCompetition ? 1 : 5)
     setFormWindow(shortCompetition ? 1 : 3)
     const cachedRows = competitionRowsRef.current.get(`${nextCompetition}:${nextYear}`)
-    if ((view === "players" && cachedRows?.playerRows) || (view === "teams" && cachedRows?.teamRows)) {
-      setActivePlayerRows(cachedRows.playerRows ?? [])
-      setActiveTeamRows(cachedRows.teamRows ?? [])
+    if (view === "players" || cachedRows?.teamRows) {
+      setActiveTeamRows(cachedRows?.teamRows ?? [])
       return
     }
 
-    setActivePlayerRows([])
     setActiveTeamRows([])
     setCompetitionLoading(true)
     try {
       const rows = await loadCompetitionRows(nextCompetition, nextYear, view)
       if (!rows) return
-      setActivePlayerRows(rows.playerRows ?? [])
       setActiveTeamRows(rows.teamRows ?? [])
     } finally {
       setCompetitionLoading(false)
@@ -808,18 +344,16 @@ export function RankingsDashboard({ initialCompetition = "nrl", syncUrl = false,
   useEffect(() => {
     // Requests are de-duplicated in loadCompetitionRows, so this does not wait on competitionLoading
     // (depending on it made the effect cancel its own request).
-    if (!activeYear) return
+    if (!activeYear || view === "players") return
     const cachedRows = competitionRowsRef.current.get(`${competition}:${activeYear}`)
-    const hasCurrentRows = view === "players" ? activePlayerRows.length > 0 || cachedRows?.playerRows : activeTeamRows.length > 0 || cachedRows?.teamRows
-    if (hasCurrentRows) return
+    if (activeTeamRows.length > 0 || cachedRows?.teamRows) return
 
     let cancelled = false
     setCompetitionLoading(true)
     loadCompetitionRows(competition, activeYear, view)
       .then((rows) => {
         if (cancelled || !rows) return
-        if (view === "players") setActivePlayerRows(rows.playerRows ?? [])
-        else setActiveTeamRows(rows.teamRows ?? [])
+        setActiveTeamRows(rows.teamRows ?? [])
       })
       .finally(() => {
         if (!cancelled) setCompetitionLoading(false)
@@ -827,7 +361,7 @@ export function RankingsDashboard({ initialCompetition = "nrl", syncUrl = false,
     return () => {
       cancelled = true
     }
-  }, [activePlayerRows.length, activeTeamRows.length, activeYear, competition, loadCompetitionRows, view])
+  }, [activeTeamRows.length, activeYear, competition, loadCompetitionRows, view])
 
   useEffect(() => {
     if (!rankingFinderOpen) return
@@ -845,27 +379,41 @@ export function RankingsDashboard({ initialCompetition = "nrl", syncUrl = false,
     }
   }, [rankingFinderOpen])
 
-  const filteredPlayerRows = useMemo(() => {
-    if (competition === "international") {
-      return activePlayerRows.filter((row) => matchesInternationalCompetition(row, internationalCompetition))
-    }
-    if (competition !== "cup") return activePlayerRows
-    return activePlayerRows.filter((row) => {
-      const league = String(row.cup_competition ?? "").toLowerCase()
-      const matchesLeague = cupLeague === "All Cup" || league.includes(cupLeague === "NSW Cup" ? "nsw" : "qld")
-      return matchesLeague
-    })
-  }, [activePlayerRows, competition, cupLeague, internationalCompetition])
   const filteredTeamRows = useMemo(
     () => competition === "international"
       ? activeTeamRows.filter((row) => matchesInternationalCompetition(row, internationalCompetition))
       : activeTeamRows,
     [activeTeamRows, competition, internationalCompetition]
   )
-  const playerRankings = useMemo(
-    () => buildPlayerRankings(filteredPlayerRows, playerImages, effectiveMode, effectiveStatKey, effectivePerStatKey, minGames, minMinutes, positionFilter, valueSortDirection, activeFormWindow, minPriorGames),
-    [filteredPlayerRows, playerImages, effectiveMode, effectiveStatKey, effectivePerStatKey, minGames, minMinutes, positionFilter, valueSortDirection, activeFormWindow, minPriorGames]
-  )
+  // The server ranks players from its cached game rows (/api/stats/rankings), like NBA's
+  // stats routes; the browser receives only the ranked list.
+  const rankingQuery = useMemo(() => view === "players" && activeYear ? playerRankingQuery({
+    competition, years: activeYear.split(","), cupLeague, international: internationalCompetition, mode: effectiveMode,
+    stat: effectiveStatKey, perStat: effectivePerStatKey, minGames, minMinutes, position: positionFilter,
+    direction: valueSortDirection, formWindow: activeFormWindow, minPriorGames,
+  }) : null, [activeFormWindow, activeYear, competition, cupLeague, effectiveMode, effectivePerStatKey, effectiveStatKey, internationalCompetition, minGames, minMinutes, minPriorGames, positionFilter, valueSortDirection, view])
+  const [rankingResults, setRankingResults] = useState<Record<string, RankingEntry[]>>({})
+  const [rankingAttempt, setRankingAttempt] = useState(0)
+  const [rankingFailed, setRankingFailed] = useState<string | null>(null)
+  useEffect(() => {
+    if (!rankingQuery || rankingResults[rankingQuery]) return
+    const controller = new AbortController()
+    fetch(`/api/stats/rankings?${rankingQuery}`, { signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error(`Rankings request failed (${response.status})`)
+        const entries = await response.json() as RankingEntry[]
+        setRankingResults((current) => ({ ...current, [rankingQuery]: entries }))
+        setRankingFailed(null)
+      })
+      .catch(() => { if (!controller.signal.aborted) setRankingFailed(rankingQuery) })
+    return () => controller.abort()
+  }, [rankingAttempt, rankingQuery, rankingResults])
+  const fetchedRankings = rankingQuery ? rankingResults[rankingQuery] : undefined
+  // Keep the previous list on screen while the next one loads.
+  const [shownRankings, setShownRankings] = useState<RankingEntry[]>([])
+  if (fetchedRankings && fetchedRankings !== shownRankings) setShownRankings(fetchedRankings)
+  const playerRankings = fetchedRankings ?? shownRankings
+  const rankingsLoading = competitionLoading || (rankingQuery !== null && !fetchedRankings && rankingFailed !== rankingQuery)
   const teamRankings = useMemo(
     () => buildTeamRankings(filteredTeamRows, teamLogos, effectiveMode, effectiveStatKey, effectivePerStatKey, minGames, valueSortDirection, activeFormWindow, minPriorGames),
     [filteredTeamRows, teamLogos, effectiveMode, effectiveStatKey, effectivePerStatKey, minGames, valueSortDirection, activeFormWindow, minPriorGames]
@@ -1016,7 +564,7 @@ export function RankingsDashboard({ initialCompetition = "nrl", syncUrl = false,
         </div>
 </StatsFilterBar>
 
-      <section className="relative overflow-hidden rounded-2xl border border-nrl-border bg-nrl-panel shadow-[0_18px_42px_rgba(0,0,0,0.18)]" aria-busy={competitionLoading}>
+      <section className="relative overflow-hidden rounded-2xl border border-nrl-border bg-nrl-panel shadow-[0_18px_42px_rgba(0,0,0,0.18)]" aria-busy={rankingsLoading}>
 
 
         <div className="flex items-center justify-between gap-3 border-b border-nrl-border px-4 py-3 sm:px-5">
@@ -1024,7 +572,8 @@ export function RankingsDashboard({ initialCompetition = "nrl", syncUrl = false,
 
         </div>
 
-        {competitionLoading ? (
+        {rankingFailed && rankingFailed === rankingQuery ? <div role="alert" className="p-4 text-sm">Rankings could not load. <button type="button" className="text-nrl-accent underline" onClick={() => { setRankingFailed(null); setRankingAttempt((value) => value + 1) }}>Retry</button></div> : null}
+        {rankingsLoading ? (
           <div className="border-b border-nrl-border bg-nrl-panel-2 px-4 py-2 sm:px-5">
             <div className="flex items-center justify-between gap-3">
               <div className="text-[10px] font-black uppercase tracking-[0.14em] text-nrl-accent">{loadingLabel}</div>
@@ -1038,8 +587,8 @@ export function RankingsDashboard({ initialCompetition = "nrl", syncUrl = false,
 
 
 
-        <div className={competitionLoading ? "pointer-events-none opacity-45 transition-opacity" : "transition-opacity"}>
-        {!hasEntries && !competitionLoading ? (
+        <div className={rankingsLoading ? "pointer-events-none opacity-45 transition-opacity" : "transition-opacity"}>
+        {!hasEntries && !rankingsLoading ? (
           <div className="p-8 text-center text-xs font-bold text-nrl-muted">No {view} match the current {section} filters.</div>
         ) : view === "teams" ? (
 

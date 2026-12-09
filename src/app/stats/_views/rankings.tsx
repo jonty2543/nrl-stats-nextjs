@@ -3,8 +3,7 @@ import { auth } from "@clerk/nextjs/server"
 import { RankingsDashboard } from "@/components/views/rankings-dashboard"
 import { getServerProPlotAccess } from "@/lib/access/pro-access-server"
 import { isAccessibleSeason } from "@/lib/access/season-access"
-import { fetchAvailableYears, fetchPlayerImages, fetchPlayerStats, fetchTeamLogos } from "@/lib/supabase/queries"
-import { isPublicStatsRequest } from "@/lib/data/cdn-cache"
+import { fetchAvailableYears, fetchTeamLogos } from "@/lib/supabase/queries"
 
 const DEFAULT_RANKINGS_YEAR = "2026"
 export async function RankingsView({ state }: { state: StatsUrlState }) {
@@ -46,12 +45,9 @@ export async function RankingsView({ state }: { state: StatsUrlState }) {
   const selectedYear = state.season && state.season.split(",").every((year) => yearPool.includes(year)) ? state.season : yearPool.includes(DEFAULT_RANKINGS_YEAR)
     ? DEFAULT_RANKINGS_YEAR
     : (sortedYears[0] ?? "")
-  const [playerRows, playerImages, teamLogos] = await Promise.all([
-    // Public seasons load in the browser from the CDN-cached API instead of the page HTML.
-    selectedYear && !isPublicStatsRequest(competition, selectedYear.split(",")) ? fetchPlayerStats(selectedYear.split(","), competition) : Promise.resolve([]),
-    fetchPlayerImages(),
-    fetchTeamLogos(),
-  ])
+  // No game rows or player photo lists ship with the page: player rankings come
+  // ranked (with photos) from /api/stats/rankings.
+  const teamLogos = await fetchTeamLogos()
 
   return (
     <RankingsDashboard
@@ -60,9 +56,7 @@ export async function RankingsView({ state }: { state: StatsUrlState }) {
       initialSort={state.sort}
       initialSortDirection={state.dir}
       selectedYear={selectedYear}
-      playerRows={playerRows}
       teamRows={[]}
-      playerImages={playerImages}
       teamLogos={teamLogos}
       availableYears={availableYears.filter((year) => isAccessibleSeason(year, canAccessLoginSeason, "stats", canBypassPlotGate))}
       cupAvailableYears={cupAvailableYears}

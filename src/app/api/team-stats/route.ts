@@ -3,9 +3,17 @@ import { auth } from "@clerk/nextjs/server";
 import { getServerProPlotAccess } from "@/lib/access/pro-access-server";
 import { fetchAvailableYears, fetchTeamStats } from "@/lib/supabase/queries";
 import { isAccessibleSeason } from "@/lib/access/season-access";
+import { isPublicStatsRequest, SHARED_DATA_CACHE } from "@/lib/data/cdn-cache";
 
 export async function GET(request: NextRequest) {
   try {
+    const publicParams = request.nextUrl.searchParams;
+    const publicYears = publicParams.get("years")?.split(",").map((year) => year.trim()).filter(Boolean) ?? null;
+    const publicCompetition = publicParams.get("competition") ?? "nrl";
+    // Seasons everyone can see: same answer for every viewer, served from the CDN.
+    if (isPublicStatsRequest(publicCompetition, publicYears)) {
+      return NextResponse.json(await fetchTeamStats(publicYears, "nrl"), { headers: SHARED_DATA_CACHE });
+    }
     const { userId } = await auth();
     const canAccessLoginSeason = Boolean(userId);
     const canAccessProSeason = await getServerProPlotAccess(userId);

@@ -4,6 +4,7 @@ import { RankingsDashboard } from "@/components/views/rankings-dashboard"
 import { getServerProPlotAccess } from "@/lib/access/pro-access-server"
 import { isAccessibleSeason } from "@/lib/access/season-access"
 import { fetchAvailableYears, fetchPlayerImages, fetchPlayerStats, fetchTeamLogos } from "@/lib/supabase/queries"
+import { isPublicStatsRequest } from "@/lib/data/cdn-cache"
 
 const DEFAULT_RANKINGS_YEAR = "2026"
 export async function RankingsView({ state }: { state: StatsUrlState }) {
@@ -46,7 +47,8 @@ export async function RankingsView({ state }: { state: StatsUrlState }) {
     ? DEFAULT_RANKINGS_YEAR
     : (sortedYears[0] ?? "")
   const [playerRows, playerImages, teamLogos] = await Promise.all([
-    selectedYear ? fetchPlayerStats(selectedYear.split(","), competition) : Promise.resolve([]),
+    // Public seasons load in the browser from the CDN-cached API instead of the page HTML.
+    selectedYear && !isPublicStatsRequest(competition, selectedYear.split(",")) ? fetchPlayerStats(selectedYear.split(","), competition) : Promise.resolve([]),
     fetchPlayerImages(),
     fetchTeamLogos(),
   ])

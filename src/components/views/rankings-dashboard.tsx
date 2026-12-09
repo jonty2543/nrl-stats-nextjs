@@ -671,8 +671,12 @@ export function RankingsDashboard({ initialCompetition = "nrl", syncUrl = false,
   const [activePlayerRows, setActivePlayerRows] = useState<PlayerStat[]>(playerRows)
   const [activeTeamRows, setActiveTeamRows] = useState<TeamStat[]>(teamRows)
   const [competitionLoading, setCompetitionLoading] = useState(false)
+  // Empty rows mean the page left them to the CDN-cached API; the effect below fetches them after load.
   const competitionRowsRef = useRef(new Map<string, CompetitionRows>([
-    [`${initialCompetition}:${selectedYear}`, { playerRows, teamRows }],
+    [`${initialCompetition}:${selectedYear}`, {
+      ...(playerRows.length > 0 ? { playerRows } : {}),
+      ...(teamRows.length > 0 ? { teamRows } : {}),
+    }],
   ]))
   const urlStateKey = `${initialCompetition}:${selectedYear}`
   const [appliedUrlState, setAppliedUrlState] = useState(urlStateKey)
@@ -802,7 +806,9 @@ export function RankingsDashboard({ initialCompetition = "nrl", syncUrl = false,
   }
 
   useEffect(() => {
-    if (competitionLoading || !activeYear) return
+    // Requests are de-duplicated in loadCompetitionRows, so this does not wait on competitionLoading
+    // (depending on it made the effect cancel its own request).
+    if (!activeYear) return
     const cachedRows = competitionRowsRef.current.get(`${competition}:${activeYear}`)
     const hasCurrentRows = view === "players" ? activePlayerRows.length > 0 || cachedRows?.playerRows : activeTeamRows.length > 0 || cachedRows?.teamRows
     if (hasCurrentRows) return
@@ -821,7 +827,7 @@ export function RankingsDashboard({ initialCompetition = "nrl", syncUrl = false,
     return () => {
       cancelled = true
     }
-  }, [activePlayerRows.length, activeTeamRows.length, activeYear, competition, competitionLoading, loadCompetitionRows, view])
+  }, [activePlayerRows.length, activeTeamRows.length, activeYear, competition, loadCompetitionRows, view])
 
   useEffect(() => {
     if (!rankingFinderOpen) return

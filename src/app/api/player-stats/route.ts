@@ -4,10 +4,33 @@ import { getServerProPlotAccess } from "@/lib/access/pro-access-server";
 import { fetchAvailableYears, fetchFantasyPlayerStatsForYears, fetchPlayerStats, fetchPlayerStatsFromSupabase } from "@/lib/supabase/queries";
 import { isAccessibleSeason } from "@/lib/access/season-access";
 import { selectTeamShareSourceRows } from "@/lib/data/receipt-share";
+import { isPublicStatsRequest, SHARED_DATA_CACHE } from "@/lib/data/cdn-cache";
+
+function parseYears(value: string | null): string[] | null {
+  return value ? value.split(",").map((year) => year.trim()).filter(Boolean) : null;
+}
+
+function parseCompetition(value: string | null) {
+  return value === "cup" || value === "international" || value === "origin" ? value : "nrl";
+}
 
 export async function GET(request: NextRequest) {
   try {
     const startedAt = performance.now();
+    const publicParams = request.nextUrl.searchParams;
+    const publicYears = parseYears(publicParams.get("years"));
+    // Seasons everyone can see get the same answer for every viewer, so skip the
+    // account lookup and let the CDN serve them.
+    if (
+      !publicParams.has("player") && !publicParams.has("context") && publicParams.get("fresh") !== "1"
+      && isPublicStatsRequest(parseCompetition(publicParams.get("competition")), publicYears)
+    ) {
+      const rows = await fetchPlayerStats(publicYears, "nrl");
+      const responseData = publicParams.get("scope") === "team-share" ? selectTeamShareSourceRows(rows) : rows;
+      return NextResponse.json(responseData, {
+        headers: { ...SHARED_DATA_CACHE, "x-player-stats-ms": String(Math.round(performance.now() - startedAt)) },
+      });
+    }
     const { userId } = await auth();
     const canAccessLoginSeason = Boolean(userId);
     const canAccessProSeason = await getServerProPlotAccess(userId);

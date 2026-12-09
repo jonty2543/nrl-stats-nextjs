@@ -744,7 +744,8 @@ const PRO_MODEL_PLOTS: ProModelPlot[] = [
 interface PlotsDashboardProps {
   initialCompetition?: PlotCompetition;
   syncUrl?: boolean;
-  initialPlayerData: PlayerStat[];
+  /** Omit to have the dashboard fetch the season's rows from the CDN-cached API after load. */
+  initialPlayerData?: PlayerStat[];
   availableYears: string[];
   cupAvailableYears: string[];
   internationalAvailableYears: string[];
@@ -947,11 +948,14 @@ export function PlotsDashboard({ initialCompetition = "nrl", syncUrl = false, in
   const [proLoading, setProLoading] = useState(false);
   const [rowsByYear, setRowsByYear] = useState<Record<string, TeamStat[]>>({});
   const [postMatchMetricsByYear, setPostMatchMetricsByYear] = useState<Record<string, PostMatchTeamMetricWithRdr[]>>({});
-  const [playerRowsByYear, setPlayerRowsByYear] = useState<Record<string, PlayerStat[]>>({ [`${initialCompetition}:${initialYear}`]: initialPlayerData });
-  const [teamShareRowsByYear, setTeamShareRowsByYear] = useState<Record<string, TeamShareSourceRow[]>>({
-    [`${initialCompetition}:${initialYear}`]: selectTeamShareSourceRows(initialPlayerData),
-  });
-  const [loading, setLoading] = useState(false);
+  const [playerRowsByYear, setPlayerRowsByYear] = useState<Record<string, PlayerStat[]>>(
+    initialPlayerData ? { [`${initialCompetition}:${initialYear}`]: initialPlayerData } : {}
+  );
+  const [teamShareRowsByYear, setTeamShareRowsByYear] = useState<Record<string, TeamShareSourceRow[]>>(
+    initialPlayerData ? { [`${initialCompetition}:${initialYear}`]: selectTeamShareSourceRows(initialPlayerData) } : {}
+  );
+  // Without server-sent rows the first plot waits for the API, so start in the loading state.
+  const [loading, setLoading] = useState(syncUrl && !initialPlayerData);
   const urlStateKey = `${initialCompetition}:${initialYear}`;
   const [appliedUrlState, setAppliedUrlState] = useState(urlStateKey);
   if (syncUrl && appliedUrlState !== urlStateKey) {
@@ -966,8 +970,10 @@ export function PlotsDashboard({ initialCompetition = "nrl", syncUrl = false, in
     setCompetition(initialCompetition);
     setYear(initialYear);
     setRound("all");
-    setPlayerRowsByYear((current) => ({ ...current, [`${initialCompetition}:${initialYear}`]: initialPlayerData }));
-    setTeamShareRowsByYear((current) => ({ ...current, [`${initialCompetition}:${initialYear}`]: selectTeamShareSourceRows(initialPlayerData) }));
+    if (initialPlayerData) {
+      setPlayerRowsByYear((current) => ({ ...current, [`${initialCompetition}:${initialYear}`]: initialPlayerData }));
+      setTeamShareRowsByYear((current) => ({ ...current, [`${initialCompetition}:${initialYear}`]: selectTeamShareSourceRows(initialPlayerData) }));
+    }
   }
   const activeAvailableYears = competition === "cup" ? cupAvailableYears : competition === "international" ? internationalAvailableYears : competition === "origin" ? originAvailableYears : availableYears;
   const activeCompetitionQuery = competitionQuery(competition);
@@ -1916,7 +1922,7 @@ export function PlotsDashboard({ initialCompetition = "nrl", syncUrl = false, in
     const requestKey = `${competition}:${year}:${entity}:${isPlayerVsTeam}:${isOther}:${isTeamSharePlot}:${isRuckDominancePlot}:${isModelPlot}:${selectedModelStatLocked}:${urlRetry}`;
     if (urlDataRequest.current === requestKey) return;
     urlDataRequest.current = requestKey;
-    void Promise.resolve().then(() => loadUrlData()).then(() => setUrlLoadFailed(false)).catch(() => setUrlLoadFailed(true));
+    void Promise.resolve().then(() => loadUrlData()).then(() => setUrlLoadFailed(false)).catch(() => setUrlLoadFailed(true)).finally(() => setLoading(false));
   }, [syncUrl, competition, year, entity, isPlayerVsTeam, isOther, isTeamSharePlot, isRuckDominancePlot, isModelPlot, selectedModelStatLocked, urlRetry]);
 
   const changeGameWindow = async (nextWindow: PlayerGameWindow) => {

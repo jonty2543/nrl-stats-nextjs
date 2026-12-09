@@ -5,6 +5,7 @@ import { PlayerComparison } from "@/components/views/player-comparison";
 import { getServerProPlotAccess } from "@/lib/access/pro-access-server";
 import { isAccessibleSeason } from "@/lib/access/season-access";
 import { buildStatsTableCache, selectPlayerStatsTableRows } from "@/lib/data/stats-table-cache";
+import { isPublicStatsRequest } from "@/lib/data/cdn-cache";
 
 const DEFAULT_STATS_TABLE_YEAR = "2026";
 
@@ -85,7 +86,8 @@ export async function PlayersView({ state, comparisonMode = false }: { state: St
       initialSortDirection={state.dir}
       comparisonMode={comparisonMode}
       syncUrl
-      initialData={comparisonMode ? initialData : []}
+      // Compare loads public seasons from the CDN-cached API after load, keeping game rows out of the HTML.
+      initialData={comparisonMode && !isPublicStatsRequest(competition, initialYears) ? initialData : []}
       initialStatsTable={comparisonMode || competition !== "nrl" ? undefined : initialStatsTable}
       initialStatsTableQueryKey={statsTableQueryKey(initialYears)}
       playerImages={playerImages}

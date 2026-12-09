@@ -5,6 +5,7 @@ import { isAccessibleSeason } from "@/lib/access/season-access";
 import { getServerProPlotAccess } from "@/lib/access/pro-access-server";
 import { buildPlayerFaceImages } from "@/lib/plots/player-faces";
 import { fetchAvailableYears, fetchPlayerImages, fetchPlayerStats, fetchTeamLogos } from "@/lib/supabase/queries";
+import { isPublicStatsRequest } from "@/lib/data/cdn-cache";
 
 async function withOptionalContextTimeout<T>(label: string, promise: Promise<T>, fallback: T, timeoutMs = 1200): Promise<T> {
   let timeout: ReturnType<typeof setTimeout> | undefined;
@@ -57,7 +58,11 @@ export async function PlotsView({ state }: { state: StatsUrlState }) {
   const yearOptions = unlockedYears.length > 0 ? unlockedYears : competitionYears.slice(0, 1);
   const defaultYears = ["2026"].filter((year) => yearOptions.includes(year)).join(",");
   const initialYear = state.season?.split(",").filter((year) => yearOptions.includes(year)).join(",") || defaultYears || yearOptions[0] || "";
-  const initialPlayerDataPromise = initialYear ? fetchPlayerStats(initialYear.split(","), competition) : Promise.resolve([]);
+  // Public seasons are not embedded in the page: the dashboard fetches them from the
+  // CDN-cached /api/player-stats, so the HTML stays small. Gated seasons still ship inline.
+  const initialPlayerDataPromise = !initialYear || isPublicStatsRequest(competition, initialYear.split(","))
+    ? Promise.resolve(undefined)
+    : fetchPlayerStats(initialYear.split(","), competition);
   const [teamLogos, playerImages, initialPlayerData, cupAvailableYears, internationalAvailableYears, originAvailableYears] = await Promise.all([
     teamLogosPromise,
     playerImagesPromise,

@@ -27,7 +27,7 @@ export function ArchetypesFrame({ cupAccessToken, season, competition, period }:
   return (
     <section
       aria-busy={!isReady}
-      className="relative min-h-0 bg-[#0b1a3f]"
+      className="relative min-h-0"
     >
       {!isReady ? (
         <div role="status" aria-label="Loading archetypes" className="absolute inset-0 flex items-center justify-center">
@@ -42,7 +42,7 @@ export function ArchetypesFrame({ cupAccessToken, season, competition, period }:
         className="block h-[calc(100vh-14.5rem)] min-h-[720px] w-full border-0 transition-opacity duration-150"
         style={{
           colorScheme: "dark",
-          backgroundColor: "#0b1a3f",
+          backgroundColor: "transparent",
           opacity: isReady ? 1 : 0,
         }}
       />

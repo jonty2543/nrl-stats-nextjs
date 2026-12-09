@@ -89,14 +89,11 @@ function styleIndexHtml(
             font-family: ${APP_FONT_STACK};
         }
 
-        html {
-            background-color: #0b1a3f !important;
-            background-repeat: no-repeat !important;
-        }
-
+        /* Transparent so the site's wave backdrop shows through the frame. */
+        html,
         body {
-            background-color: #0b1a3f !important;
-            background-repeat: no-repeat !important;
+            color-scheme: dark;
+            background: transparent !important;
         }
 
         body::before,
@@ -271,7 +268,7 @@ function styleIndexHtml(
             position: absolute;
             inset: 0;
             display: block;
-            background: #0b1a3f !important;
+            background: transparent !important;
             color-scheme: dark;
             opacity: 0;
             transition: opacity 120ms ease-out;
@@ -295,26 +292,13 @@ function styleIndexHtml(
         }
 
         function syncArchetypesBackground() {
-            try {
-                if (window.parent === window || !window.frameElement) return;
-                const parentBodyStyle = window.parent.getComputedStyle(window.parent.document.body);
-                const frameRect = window.frameElement.getBoundingClientRect();
-                [document.documentElement, document.body].filter(Boolean).forEach(function (layer) {
-                    layer.style.setProperty('background-color', parentBodyStyle.backgroundColor, 'important');
-                    layer.style.setProperty('background-image', parentBodyStyle.backgroundImage, 'important');
-                    layer.style.setProperty('background-size', window.parent.innerWidth + 'px ' + window.parent.innerHeight + 'px', 'important');
-                    layer.style.setProperty('background-position', (-frameRect.left) + 'px ' + (-frameRect.top) + 'px', 'important');
-                    layer.style.setProperty('background-repeat', 'no-repeat', 'important');
-                    layer.style.setProperty('background-attachment', 'fixed', 'important');
-                });
-            } catch (_) {
-                document.documentElement.style.setProperty('background-color', '#0b1a3f', 'important');
-            }
+            // The page is transparent so the parent's fixed wave backdrop shows through.
+            [document.documentElement, document.body].filter(Boolean).forEach(function (layer) {
+                layer.style.setProperty('background', 'transparent', 'important');
+            });
         }
         syncArchetypesBackground();
         document.addEventListener('DOMContentLoaded', syncArchetypesBackground, { once: true });
-        window.addEventListener('resize', syncArchetypesBackground, { passive: true });
-        window.parent.addEventListener('scroll', syncArchetypesBackground, { passive: true });
         document.addEventListener('load', function (event) {
             const frame = event.target;
             if (!(frame instanceof HTMLIFrameElement) || !frame.closest('.plot-container')) return;
@@ -407,8 +391,8 @@ function stylePlotHtml(html: string): string {
                 html,
                 body,
                 #plotly-wrapper {
-                    background-color: #0b1a3f !important;
-                    background-image: none !important;
+                    color-scheme: dark;
+                    background: transparent !important;
                     font-family: ${APP_FONT_STACK};
                 }
 

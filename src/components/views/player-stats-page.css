@@ -46,7 +46,7 @@
 .player-stats-table :is(th, td:first-child:not([colspan])),
 .team-stats-table :is(th, .team-stats-identity) {
   background: var(--sticky-background);
-  backdrop-filter: blur(16px);
+  backdrop-filter: blur(20px);
 }
 
 :is(.player-stats-table, .team-stats-table) :is(thead th, tbody tr) {

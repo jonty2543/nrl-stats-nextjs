@@ -38,7 +38,7 @@
 :root {
   color-scheme: dark;
   --background: var(--color-nrl-bg);
-  --sticky-background: rgb(11 26 63 / .55);
+  --sticky-background: rgb(11 26 63 / .08);
   --surface-deep: var(--color-nrl-inset);
   --surface: var(--color-nrl-panel);
   --surface-strong: var(--color-nrl-panel-2);

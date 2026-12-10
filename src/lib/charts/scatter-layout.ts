@@ -407,7 +407,7 @@ export function scatterPointStyle(
   layout: ScatterLayout,
   chart: ScatterDomains,
   options: ScatterLayoutOptions,
-  state: { active: boolean; failedImageUrls?: Set<string> },
+  state: { active: boolean; failedImageUrls?: ReadonlySet<string> },
 ) {
   const { xHigherIsBetter, yHigherIsBetter = true, pointImages, teamLogos, colorByQuadrant = true, uniformPointColor = false, comparisonLine = false, comparisonHigherIsBetter = true, singleAxis = false } = options;
   const { isMobile } = layout;

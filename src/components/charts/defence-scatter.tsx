@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { PLAYER_SILHOUETTE_SRC } from "@/components/ui/player-image-with-fallback";
+import { useImageBatch } from "@/lib/charts/use-image-batch";
 import {
   buildScatterLayout,
   formatRoundLabel,
@@ -95,6 +96,15 @@ export function TeamQuadrantScatter({
   const layoutOptions = { xHigherIsBetter, yHigherIsBetter, minXPadding, minYPadding, useLogos, pointImages, teamLogos, colorByQuadrant, uniformPointColor, comparisonLine, comparisonHigherIsBetter, singleAxis };
   // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputed only when the inputs that shape the domains change
   const chart = useMemo(() => scatterDomains(points, layoutOptions), [comparisonLine, minXPadding, minYPadding, points, singleAxis]);
+
+  const batchImageUrls = useMemo(() => [...new Set(points.flatMap((point) => {
+    const url = pointImages?.[point.id];
+    return url ? [url] : [];
+  }))].sort(), [pointImages, points]);
+  const imageBatch = useImageBatch(batchImageUrls);
+  const unavailableImageUrls = imageBatch.failed.size
+    ? new Set([...failedImageUrls, ...imageBatch.failed])
+    : failedImageUrls;
 
   if (!chart) {
     return <div className="grid min-h-96 place-items-center text-sm text-nrl-muted">{emptyMessage}</div>;
@@ -311,7 +321,7 @@ export function TeamQuadrantScatter({
 
         <g clipPath={`url(#${pointAreaClipId})`}>{pointGroups.map((group, pointIndex) => {
           const active = group.points.some((groupedPoint) => groupedPoint.id === hoveredId || groupedPoint.id === selectedPointId) || group.key === selectedGroupKey;
-          const { point, x, y, pointColor, isGroup, imageUrl, isPlayerPoint, radius, hitRadius } = scatterPointStyle(group, scatterLayout, chart, layoutOptions, { active, failedImageUrls });
+          const { point, x, y, pointColor, isGroup, imageUrl, isPlayerPoint, radius, hitRadius } = scatterPointStyle(group, scatterLayout, chart, layoutOptions, { active, failedImageUrls: unavailableImageUrls });
           const clipId = `${svgId}-point-image-${pointIndex}`;
           const groupLabel = pointImages ? "players" : "points";
           return (
@@ -358,7 +368,7 @@ export function TeamQuadrantScatter({
               {isPlayerPoint && !imageUrl ? (
                 <image href={PLAYER_SILHOUETTE_SRC} x={x - radius} y={y - radius} width={radius * 2} height={radius * 2} preserveAspectRatio="xMidYMid slice" clipPath={`url(#${clipId})`} pointerEvents="none" />
               ) : null}
-              {imageUrl ? <image href={imageUrl} x={x - radius} y={y - radius} width={radius * 2} height={radius * 2} preserveAspectRatio="xMidYMid slice" clipPath={`url(#${clipId})`} pointerEvents="none" onError={() => setFailedImageUrls((current) => new Set(current).add(imageUrl))} /> : null}
+              {imageUrl ? <image href={imageUrl} x={x - radius} y={y - radius} width={radius * 2} height={radius * 2} preserveAspectRatio="xMidYMid slice" clipPath={`url(#${clipId})`} pointerEvents="none" opacity={imageBatch.ready ? 1 : 0} style={{ transition: "opacity 180ms ease-out" }} onError={() => setFailedImageUrls((current) => new Set(current).add(imageUrl))} /> : null}
               {isGroup ? <text x={x} y={y + (isMobile ? 3.5 : 2.75)} textAnchor="middle" fill="var(--color-nrl-bg)" fontSize={isMobile ? 9 : 7} fontWeight="950" pointerEvents="none">+{group.points.length}</text> : null}
             </g>
           );

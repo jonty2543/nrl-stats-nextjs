@@ -386,7 +386,7 @@
         select.className = "control-select";
         return;
       }
-      select.style.cssText = "background:#161c32;color:#f5f7ff;border:1px solid #2a3356;border-radius:8px;padding:6px;font:inherit";
+      select.style.cssText = "background:#22386e;color:#f5f7ff;border:1px solid #3b5390;border-radius:8px;padding:6px;font:inherit";
     });
     if (host) {
       // Keep announcements accessible without stretching the top filter row.
@@ -768,11 +768,11 @@
         overflow-x: auto;
         overflow-y: hidden;
         scrollbar-width: thin;
-        scrollbar-color: rgba(148, 163, 184, 0.5) transparent;
-        border: 1px solid rgba(148, 163, 184, 0.34);
+        scrollbar-color: rgba(140, 170, 235, 0.5) transparent;
+        border: 1px solid rgba(140, 170, 235, 0.34);
         border-radius: 999px;
-        background: rgba(9, 14, 30, 0.78);
-        box-shadow: 0 10px 26px rgba(4, 8, 18, 0.28);
+        background: rgba(38, 62, 120, 0.42);
+        box-shadow: 0 10px 26px rgba(4, 10, 30, 0.16);
         pointer-events: auto;
       }
       #year-toggle::-webkit-scrollbar {
@@ -780,15 +780,15 @@
       }
       #year-toggle::-webkit-scrollbar-thumb {
         border-radius: 999px;
-        background: rgba(148, 163, 184, 0.5);
+        background: rgba(140, 170, 235, 0.5);
       }
       .year-toggle-btn {
         appearance: none;
         flex: 0 0 auto;
         min-height: 34px;
         border: 0;
-        border-right: 1px solid rgba(148, 163, 184, 0.22);
-        background: rgba(17, 24, 46, 0.96);
+        border-right: 1px solid rgba(140, 170, 235, 0.22);
+        background: rgba(48, 76, 140, 0.5);
         color: rgba(245, 247, 255, 0.84);
         cursor: pointer;
         font: 800 13px/1 "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
@@ -818,10 +818,10 @@
         flex-wrap: nowrap;
         max-width: 100%;
         padding: 5px;
-        background: rgba(9, 14, 30, 0.76);
-        border: 1px solid rgba(148, 163, 184, 0.28);
+        background: rgba(38, 62, 120, 0.42);
+        border: 1px solid rgba(140, 170, 235, 0.28);
         border-radius: 999px;
-        box-shadow: 0 10px 26px rgba(4, 8, 18, 0.28);
+        box-shadow: 0 10px 26px rgba(4, 10, 30, 0.16);
         pointer-events: auto;
       }
       #player-search {
@@ -830,19 +830,19 @@
         gap: 6px;
         max-width: 100%;
         padding: 5px;
-        border: 1px solid rgba(148, 163, 184, 0.28);
+        border: 1px solid rgba(140, 170, 235, 0.28);
         border-radius: 999px;
-        background: rgba(9, 14, 30, 0.76);
-        box-shadow: 0 10px 26px rgba(4, 8, 18, 0.28);
+        background: rgba(38, 62, 120, 0.42);
+        box-shadow: 0 10px 26px rgba(4, 10, 30, 0.16);
         pointer-events: auto;
       }
       #player-search-input {
         appearance: none;
         width: 210px;
         min-height: 26px;
-        border: 1px solid rgba(148, 163, 184, 0.36);
+        border: 1px solid rgba(140, 170, 235, 0.36);
         border-radius: 999px;
-        background: rgba(17, 24, 46, 0.94);
+        background: rgba(48, 76, 140, 0.5);
         color: #f8fafc;
         font: 800 10px/1.1 "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
         outline: none;
@@ -858,9 +858,9 @@
       .player-search-clear {
         appearance: none;
         min-height: 26px;
-        border: 1px solid rgba(148, 163, 184, 0.3);
+        border: 1px solid rgba(140, 170, 235, 0.3);
         border-radius: 999px;
-        background: rgba(17, 24, 46, 0.94);
+        background: rgba(48, 76, 140, 0.5);
         color: rgba(245, 247, 255, 0.72);
         cursor: pointer;
         font: 800 8px/1.1 "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
@@ -896,9 +896,9 @@
         appearance: none;
         min-height: 26px;
         max-width: 148px;
-        border: 1px solid rgba(148, 163, 184, 0.36);
+        border: 1px solid rgba(140, 170, 235, 0.36);
         border-radius: 999px;
-        background: rgba(17, 24, 46, 0.94);
+        background: rgba(48, 76, 140, 0.5);
         color: #f8fafc;
         cursor: pointer;
         font: 800 9px/1.1 "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;

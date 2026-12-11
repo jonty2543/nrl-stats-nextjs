@@ -78,15 +78,21 @@ function styleIndexHtml(
     .replaceAll("--navy: #0A1128;", "--navy: #0b1020;")
     .replaceAll("--lime: #C9FF00;", "--lime: #00f58a;")
     .replaceAll("--white: #FFFFFF;", "--white: #f5f7ff;")
-    .replaceAll("--gray: #1E2742;", "--gray: #1e2542;")
-    .replaceAll("--card-bg: #151E3F;", "--card-bg: #161c32;")
-    .replaceAll("--border-color: #2A3B6E;", "--border-color: #2a3356;")
+    .replaceAll("--gray: #1E2742;", "--gray: rgba(44, 70, 130, 0.55);")
+    .replaceAll("--card-bg: #151E3F;", "--card-bg: rgba(34, 56, 110, 0.5);")
+    .replaceAll("--border-color: #2A3B6E;", "--border-color: #3b5390;")
     .replace(
       "</style>",
       `
         html,
         body {
             font-family: ${APP_FONT_STACK};
+        }
+
+        /* Panels are translucent now, so give native dropdown lists a solid fill. */
+        select option {
+            background: #1b2c5a;
+            color: #f5f7ff;
         }
 
         /* Transparent so the site's wave backdrop shows through the frame. */

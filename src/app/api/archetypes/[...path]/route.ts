@@ -78,9 +78,9 @@ function styleIndexHtml(
     .replaceAll("--navy: #0A1128;", "--navy: #0b1020;")
     .replaceAll("--lime: #C9FF00;", "--lime: #00f58a;")
     .replaceAll("--white: #FFFFFF;", "--white: #f5f7ff;")
-    .replaceAll("--gray: #1E2742;", "--gray: rgba(44, 70, 130, 0.55);")
-    .replaceAll("--card-bg: #151E3F;", "--card-bg: rgba(34, 56, 110, 0.5);")
-    .replaceAll("--border-color: #2A3B6E;", "--border-color: #3b5390;")
+    .replaceAll("--gray: #1E2742;", "--gray: rgba(30, 48, 100, 0.62);")
+    .replaceAll("--card-bg: #151E3F;", "--card-bg: rgba(22, 36, 80, 0.62);")
+    .replaceAll("--border-color: #2A3B6E;", "--border-color: #30457a;")
     .replace(
       "</style>",
       `

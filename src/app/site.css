@@ -5,7 +5,7 @@
 .skip-link:focus { top: 12px; }
 
 /* Header */
-.site-header { position: sticky; top: 0; z-index: 50; height: var(--header-height); display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 0 calc(var(--site-inset) + var(--site-gutter)); border-bottom: 1px solid var(--line); background: var(--surface-strong); }
+.site-header { position: sticky; top: 0; z-index: 50; height: var(--header-height); display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 0 calc(var(--site-inset) + var(--site-gutter)); border-bottom: 1px solid var(--line); background: #122249; }
 .site-brand { display: inline-flex; align-items: center; gap: 10px; flex-shrink: 0; }
 .site-brand img { width: 38px; height: 38px; }
 .site-brand-copy { display: flex; flex-direction: column; font-family: var(--font-brand), sans-serif; text-transform: uppercase; line-height: .74; gap: 4px; padding-top: 4px; }
@@ -50,7 +50,7 @@
 .site-eyebrow { margin: 0; font: 600 11px/1.6 var(--font-sans), sans-serif; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
 
 /* Section tabs (Stats views, Fantasy tools) */
-.site-section-tabs { display: flex; align-items: stretch; gap: 4px; min-height: 44px; margin: -28px calc(var(--site-gutter) * -1) 20px; padding: 0 var(--site-gutter); overflow-x: auto; scrollbar-width: none; background: var(--surface-strong); border-bottom: 1px solid var(--line); }
+.site-section-tabs { display: flex; align-items: stretch; gap: 4px; min-height: 44px; margin: -28px calc(var(--site-gutter) * -1) 20px; padding: 0 var(--site-gutter); overflow-x: auto; scrollbar-width: none; background: #122249; border-bottom: 1px solid var(--line); }
 .site-section-tabs a { display: flex; align-items: center; flex: 0 0 auto; min-height: 44px; padding: 0 14px; border-bottom: 2px solid transparent; color: var(--muted); font-size: 12px; font-weight: 600; }
 .site-section-tabs a:hover { color: var(--foreground); }
 .site-section-tabs a[aria-current="page"] { color: var(--accent); border-color: var(--accent); background: rgb(var(--accent-rgb) / .05); }

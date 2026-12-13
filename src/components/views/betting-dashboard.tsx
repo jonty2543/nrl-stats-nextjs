@@ -3699,10 +3699,9 @@ export function BettingDashboard({
       </details>
 
       {hasPremiumBettingAccess ? (
-        <details
+        <section
           className="scroll-mt-24 overflow-hidden rounded-xl border border-nrl-border bg-[#101e3f] shadow-[0_18px_42px_rgba(0,0,0,0.24)]"
         >
-          <summary className="cursor-pointer px-4 py-4 text-sm font-semibold text-nrl-text sm:px-5">Bet tracker <span className="ml-2 text-xs font-normal text-nrl-muted">Your bets and performance</span></summary>
           <div className="border-b border-white/8 bg-[#101e3f] px-4 py-4 sm:px-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
@@ -4009,7 +4008,7 @@ export function BettingDashboard({
                 ) : null}
             </div>
           ) : null}
-        </details>
+        </section>
       ) : null}
 
       {quickAddOpen ? (

@@ -1299,6 +1299,11 @@ function formatMoney(value: number): string {
   return `${sign}$${value.toFixed(2)}`;
 }
 
+function formatAxisMoney(value: number): string {
+  const sign = value > 0 ? "+" : value < 0 ? "-" : "";
+  return `${sign}$${Math.abs(value).toFixed(2)}`;
+}
+
 function formatStakeMoney(value: number): string {
   return `$${value >= 100 ? value.toFixed(0) : value.toFixed(2)}`;
 }
@@ -3479,10 +3484,10 @@ export function BettingDashboard({
   const trackerChart = useMemo(() => {
     const width = 640;
     const height = 154;
-    const paddingLeft = 44;
-    const paddingRight = 8;
-    const paddingTop = 18;
-    const paddingBottom = 30;
+    const paddingLeft = 0;
+    const paddingRight = 0;
+    const paddingTop = 6;
+    const paddingBottom = 6;
     let runningProfit = 0;
     const values = [0];
     [...bets]
@@ -3554,10 +3559,13 @@ export function BettingDashboard({
       chartTop,
       chartBottom,
       zeroY,
+      gridLines: [chartTop, zeroY, chartBottom],
       yLabels: [
-        { label: formatMoney(maxValue), y: chartTop },
-        { label: formatMoney(0), y: zeroY },
-        { label: formatMoney(minValue), y: chartBottom },
+        { label: formatAxisMoney(maxValue), y: chartTop },
+        ...(Math.abs(zeroY - chartTop) > 18 && Math.abs(chartBottom - zeroY) > 18
+          ? [{ label: formatAxisMoney(0), y: zeroY }]
+          : []),
+        { label: formatAxisMoney(minValue), y: chartBottom },
       ],
     };
   }, [bets]);
@@ -3783,61 +3791,72 @@ export function BettingDashboard({
                     {formatMoney(profitLoss)}
                   </div>
                 </div>
-                <svg viewBox={`0 0 ${trackerChart.width} ${trackerChart.height}`} className="h-36 w-full overflow-visible md:h-44" preserveAspectRatio="none" role="img" aria-label="Bet tracker profit line chart">
-                  <defs>
-                    <linearGradient id="tracker-profit-fill" x1="0" x2="0" y1="0" y2="1">
-                      <stop offset="0%" stopColor={trackerChart.areaFillFrom} />
-                      <stop offset="100%" stopColor={trackerChart.areaFillTo} />
-                    </linearGradient>
-                  </defs>
-                  {trackerChart.yLabels.map(({ label, y }) => (
-                    <g key={`${label}-${y}`}>
-                      <text
-                        x={trackerChart.chartLeft - 7}
-                        y={y + 3}
-                        textAnchor="end"
-                        className="fill-nrl-muted text-[8px] font-semibold"
+                <div className="flex gap-3">
+                  <div className="relative h-36 w-16 shrink-0 md:h-44" aria-hidden="true">
+                    {trackerChart.yLabels.map(({ label, y }) => (
+                      <span
+                        key={`${label}-${y}`}
+                        className="absolute right-0 -translate-y-1/2 whitespace-nowrap text-[10px] font-semibold text-nrl-muted tabular-nums"
+                        style={{ top: `${(y / trackerChart.height) * 100}%` }}
                       >
                         {label}
-                      </text>
-                      <line
-                        x1={trackerChart.chartLeft}
-                        x2={trackerChart.chartRight}
-                        y1={y}
-                        y2={y}
-                        stroke={Math.abs(y - trackerChart.zeroY) < 0.1 ? "rgba(148,163,184,0.28)" : "rgba(148,163,184,0.14)"}
-                        strokeDasharray={Math.abs(y - trackerChart.zeroY) < 0.1 ? "0" : "3 4"}
-                      />
-                    </g>
-                  ))}
-                  {[0.25, 0.5, 0.75].map((ratio) => (
-                    <line
-                      key={ratio}
-                      x1={trackerChart.chartLeft + ((trackerChart.chartRight - trackerChart.chartLeft) * ratio)}
-                      x2={trackerChart.chartLeft + ((trackerChart.chartRight - trackerChart.chartLeft) * ratio)}
-                      y1={trackerChart.chartTop}
-                      y2={trackerChart.chartBottom}
-                      stroke="rgba(148,163,184,0.14)"
-                      strokeDasharray="3 4"
-                    />
-                  ))}
-                  <line x1={trackerChart.chartLeft} x2={trackerChart.chartLeft} y1={trackerChart.chartTop} y2={trackerChart.chartBottom} stroke="rgba(148,163,184,0.22)" />
-                  <line x1={trackerChart.chartLeft} x2={trackerChart.chartRight} y1={trackerChart.chartBottom} y2={trackerChart.chartBottom} stroke="rgba(148,163,184,0.22)" />
-                  <polygon points={trackerChart.areaPoints} fill="url(#tracker-profit-fill)" />
-                  {trackerChart.lineSegments.map((segment, index) => (
-                    <polyline
-                      key={`${segment.points}-${index}`}
-                      points={segment.points}
-                      fill="none"
-                      stroke={segment.stroke}
-                      strokeWidth="3"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  ))}
-                  <text x={trackerChart.chartLeft} y={trackerChart.height - 4} textAnchor="start" className="fill-nrl-muted text-[8px] font-semibold">Start</text>
-                  <text x={trackerChart.chartRight} y={trackerChart.height - 4} textAnchor="end" className="fill-nrl-muted text-[8px] font-semibold">Latest</text>
-                </svg>
+                      </span>
+                    ))}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <svg viewBox={`0 0 ${trackerChart.width} ${trackerChart.height}`} className="block h-36 w-full overflow-visible md:h-44" preserveAspectRatio="none" role="img" aria-label="Bet tracker profit line chart">
+                      <defs>
+                        <linearGradient id="tracker-profit-fill" x1="0" x2="0" y1="0" y2="1">
+                          <stop offset="0%" stopColor={trackerChart.areaFillFrom} />
+                          <stop offset="100%" stopColor={trackerChart.areaFillTo} />
+                        </linearGradient>
+                      </defs>
+                      {trackerChart.gridLines.map((y, index) => (
+                        <line
+                          key={index}
+                          x1={trackerChart.chartLeft}
+                          x2={trackerChart.chartRight}
+                          y1={y}
+                          y2={y}
+                          stroke={Math.abs(y - trackerChart.zeroY) < 0.1 ? "rgba(148,163,184,0.28)" : "rgba(148,163,184,0.14)"}
+                          strokeDasharray={Math.abs(y - trackerChart.zeroY) < 0.1 ? "0" : "3 4"}
+                          vectorEffect="non-scaling-stroke"
+                        />
+                      ))}
+                      {[0.25, 0.5, 0.75].map((ratio) => (
+                        <line
+                          key={ratio}
+                          x1={trackerChart.chartLeft + ((trackerChart.chartRight - trackerChart.chartLeft) * ratio)}
+                          x2={trackerChart.chartLeft + ((trackerChart.chartRight - trackerChart.chartLeft) * ratio)}
+                          y1={trackerChart.chartTop}
+                          y2={trackerChart.chartBottom}
+                          stroke="rgba(148,163,184,0.14)"
+                          strokeDasharray="3 4"
+                          vectorEffect="non-scaling-stroke"
+                        />
+                      ))}
+                      <line x1={trackerChart.chartLeft} x2={trackerChart.chartLeft} y1={trackerChart.chartTop} y2={trackerChart.chartBottom} stroke="rgba(148,163,184,0.22)" vectorEffect="non-scaling-stroke" />
+                      <line x1={trackerChart.chartLeft} x2={trackerChart.chartRight} y1={trackerChart.chartBottom} y2={trackerChart.chartBottom} stroke="rgba(148,163,184,0.22)" vectorEffect="non-scaling-stroke" />
+                      <polygon points={trackerChart.areaPoints} fill="url(#tracker-profit-fill)" />
+                      {trackerChart.lineSegments.map((segment, index) => (
+                        <polyline
+                          key={`${segment.points}-${index}`}
+                          points={segment.points}
+                          fill="none"
+                          stroke={segment.stroke}
+                          strokeWidth="3"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          vectorEffect="non-scaling-stroke"
+                        />
+                      ))}
+                    </svg>
+                    <div className="mt-1 flex justify-between text-[10px] font-semibold text-nrl-muted">
+                      <span>Start</span>
+                      <span>Latest</span>
+                    </div>
+                  </div>
+                </div>
               </div>
             ) : null}
 

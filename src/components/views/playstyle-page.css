@@ -44,7 +44,6 @@
 .playstyle-table-scroll thead { background: var(--surface-strong); }
 .playstyle-table-scroll th:first-child { text-align: left; }
 .playstyle-table-scroll td { font-family: var(--font-table-mono), monospace; font-variant-numeric: tabular-nums; }
-.playstyle-method { margin: 14px 0 0; color: var(--muted); font-size: 10px; line-height: 1.7; }
 @media (max-width: 900px) {
   .playstyle-filters { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .playstyle-panel { padding: 14px; }
@@ -60,4 +59,3 @@
   .playstyle-button { padding-inline: 7px; }
 }
 
-.playstyle-axis-note { margin: 0 0 10px; color: var(--muted); font-size: 10px; }

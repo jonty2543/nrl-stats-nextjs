@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 
 export type CompetitionToggleValue = "nrl" | "cup" | "international" | "origin";
 
@@ -18,6 +19,7 @@ interface CompetitionToggleProps<T extends CompetitionToggleValue> {
 }
 
 export function CompetitionToggle<T extends CompetitionToggleValue>({ value, onChange, canAccessCup, showInternational = false, showOrigin = false, hideLabel = false, fullWidth = false, size = "default", className = "", logoOverrides }: CompetitionToggleProps<T>) {
+  const router = useRouter();
   const large = size === "large";
   const options = (["nrl", "cup", ...(showOrigin ? ["origin" as const] : []), ...(showInternational ? ["international" as const] : [])]) as T[];
   const compactTabs = options.length === 4;
@@ -39,11 +41,10 @@ export function CompetitionToggle<T extends CompetitionToggleValue>({ value, onC
             <button
               key={option}
               type="button"
-              disabled={locked}
               aria-pressed={active}
-              title={locked ? `${competitionLabel} stats require Pro or Premium access` : undefined}
-              onClick={() => onChange(option)}
-              className={`relative inline-flex shrink-0 items-center justify-center transition-colors disabled:cursor-not-allowed disabled:opacity-70 ${fullWidth ? "flex-1 gap-1.5 px-[14px] font-[family-name:var(--font-table-sans)] text-[9px] font-bold uppercase tracking-[0.1em] sm:px-[18px]" : `min-w-12 gap-1.5 px-1 font-semibold uppercase tracking-normal ${large ? compactTabs ? "text-[10px]" : "text-[11px]" : compactTabs ? "text-[8px]" : "text-[9px]"}`} ${
+              title={locked ? `${competitionLabel} stats require Pro or Premium access. Click to see plans.` : undefined}
+              onClick={() => (locked ? router.push("/billing") : onChange(option))}
+              className={`relative inline-flex shrink-0 items-center justify-center transition-colors cursor-pointer ${locked ? "opacity-70" : ""} ${fullWidth ? "flex-1 gap-1.5 px-[14px] font-[family-name:var(--font-table-sans)] text-[9px] font-bold uppercase tracking-[0.1em] sm:px-[18px]" : `min-w-12 gap-1.5 px-1 font-semibold uppercase tracking-normal ${large ? compactTabs ? "text-[10px]" : "text-[11px]" : compactTabs ? "text-[8px]" : "text-[9px]"}`} ${
                 active
                   ? "bg-nrl-inset text-white"
                   : "text-nrl-muted hover:bg-nrl-panel-2/60 hover:text-nrl-text"

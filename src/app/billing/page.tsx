@@ -154,7 +154,7 @@ export default async function BillingPage({ searchParams }: BillingPageProps) {
         </section>
       ) : null}
 
-      <PageHeader eyebrow="Billing" title="Plans" />
+      <PageHeader title="Plans" />
 
       <section>
         <div className="mx-auto grid max-w-md grid-cols-1 gap-4 lg:max-w-none lg:grid-cols-3">

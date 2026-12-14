@@ -8,10 +8,10 @@ import { useSyncExternalStore } from "react";
 
 const SECTIONS = [
   { label: "Home", href: "/", matches: (path: string) => path === "/" },
-  { label: "Betting", href: "/betting", matches: (path: string) => path.startsWith("/betting") },
   { label: "Stats", href: "/stats", matches: (path: string) => path.startsWith("/stats") },
   { label: "Fantasy", href: "/fantasy", matches: (path: string) => path.startsWith("/fantasy") },
   { label: "Matches", href: "/matches", matches: (path: string) => path.startsWith("/matches") },
+  { label: "Betting", href: "/betting", matches: (path: string) => path.startsWith("/betting") },
 ] as const;
 
 const subscribeToHydration = () => () => {};

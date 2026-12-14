@@ -23,7 +23,7 @@ export default function HomePage() {
           <h1>
             Smarter analysis for <span>Rugby League</span>
           </h1>
-          <p>Betting models, player and team statistics, interactive plots and fantasy projections for every NRL round.</p>
+          <p>Player and team statistics, interactive plots, fantasy projections and betting models for every NRL round.</p>
         </div>
         <div className="home-intro-visual">
           <Image
@@ -37,15 +37,6 @@ export default function HomePage() {
           />
         </div>
       </header>
-
-      <section className="site-panel home-betting-feature" aria-labelledby="home-betting-title">
-        <div className="home-betting-copy">
-          <h2 id="home-betting-title">Betting</h2>
-          <p>Compare bookmaker prices with Short Side&apos;s models across head-to-head, line, total and try scorer markets.</p>
-          <Link className="site-text-action" href="/betting">View betting <ArrowIcon /></Link>
-        </div>
-        <Suspense fallback={<BettingExampleCard />}><HomeBettingExample /></Suspense>
-      </section>
 
       <section className="site-panel home-stats" aria-labelledby="home-stats-title">
         <div className="home-stats-heading">
@@ -86,6 +77,15 @@ export default function HomePage() {
             <div><dt>Game logs</dt><dd>Round-by-round scores, minutes and opponents, with rolling averages and form plots.</dd></div>
           </dl>
         </div>
+      </section>
+
+      <section className="site-panel home-betting-feature" aria-labelledby="home-betting-title">
+        <div className="home-betting-copy">
+          <h2 id="home-betting-title">Betting</h2>
+          <p>Compare bookmaker prices with Short Side&apos;s models across head-to-head, line, total and try scorer markets.</p>
+          <Link className="site-text-action" href="/betting">View betting <ArrowIcon /></Link>
+        </div>
+        <Suspense fallback={<BettingExampleCard />}><HomeBettingExample /></Suspense>
       </section>
 
       <section className="site-panel home-feature" aria-labelledby="home-matches-title">

@@ -8,7 +8,7 @@
 .playstyle-player-filter { display: flex; align-items: end; gap: 16px; }
 .playstyle-player-filter > div { width: min(360px, 70%); min-width: 0; }
 .playstyle-player-filter > span { padding-bottom: 6px; color: var(--muted); font-size: 10px; }
-.playstyle-panel { min-width: 0; padding: 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.playstyle-panel { min-width: 0; padding: 20px; border: 1px solid var(--line); border-radius: 10px; background: var(--background); box-shadow: var(--card-shadow); }
 .playstyle-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .playstyle-heading h2, .playstyle-heading h3 { margin: 0; font-size: 15px; font-weight: 700; }
 .playstyle-heading h3 { font-size: 13px; }

@@ -40,6 +40,7 @@
   --background: var(--color-nrl-bg);
   --sticky-background: rgb(11 26 63 / .08);
   --surface-deep: var(--color-nrl-inset);
+  --card-shadow: 0 1px 2px rgb(0 0 0 / .2), 0 8px 22px rgb(0 0 0 / .24);
   --surface: var(--color-nrl-panel);
   --surface-strong: var(--color-nrl-panel-2);
   --surface-hover: var(--color-nrl-hover);

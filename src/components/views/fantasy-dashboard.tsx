@@ -7422,7 +7422,7 @@ export function FantasyDashboard({
                 </div>
 
                 {analysisLocked && lockedPreviewPlot ? (
-                  <div className="mt-3 rounded-lg border border-nrl-border bg-[#112147] p-3">
+                  <div className="mt-3 rounded-[10px] border border-nrl-border bg-[var(--background)] p-3 shadow-[var(--card-shadow)]">
                     <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <div className="text-[10px] font-semibold uppercase tracking-wide text-nrl-accent">
@@ -7595,7 +7595,7 @@ export function FantasyDashboard({
                 ) : null}
 
                 {showRollingAveragePlot && trendFilteredRows.length > 0 ? (
-                  <div className="mt-3 rounded-lg border border-nrl-border bg-[#112147] p-3">
+                  <div className="mt-3 rounded-[10px] border border-nrl-border bg-[var(--background)] p-3 shadow-[var(--card-shadow)]">
                     <div className="mb-2 flex flex-wrap items-start justify-between gap-3">
                       <div className="text-[10px] font-semibold uppercase tracking-wide text-nrl-accent">
                         Rolling Average Plot
@@ -7648,7 +7648,7 @@ export function FantasyDashboard({
                 ) : null}
 
                 {showOpponentHeatmap ? (
-                  <div className="mt-3 rounded-lg border border-nrl-border bg-[#112147] p-3">
+                  <div className="mt-3 rounded-[10px] border border-nrl-border bg-[var(--background)] p-3 shadow-[var(--card-shadow)]">
                     <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                       <div className="text-[10px] font-semibold uppercase tracking-wide text-nrl-accent">
                         Average Fantasy vs Opponent
@@ -7727,7 +7727,7 @@ export function FantasyDashboard({
                 ) : null}
 
                 {showFantasyBoxPlot ? (
-                  <div className="mt-3 rounded-lg border border-nrl-border bg-[#112147] p-3">
+                  <div className="mt-3 rounded-[10px] border border-nrl-border bg-[var(--background)] p-3 shadow-[var(--card-shadow)]">
                     <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                       <div className="text-[10px] font-semibold uppercase tracking-wide text-nrl-accent">
                         Fantasy Score Box Plot
@@ -7860,7 +7860,7 @@ export function FantasyDashboard({
                 ) : null}
 
                 {showStatVsFantasyPlot ? (
-                  <div className="mt-3 rounded-lg border border-nrl-border bg-[#112147] p-3">
+                  <div className="mt-3 rounded-[10px] border border-nrl-border bg-[var(--background)] p-3 shadow-[var(--card-shadow)]">
                     <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                       <div className="text-[10px] font-semibold uppercase tracking-wide text-nrl-accent">
                         Stat vs Fantasy
@@ -7885,7 +7885,7 @@ export function FantasyDashboard({
                 ) : null}
 
                 {showWithWithoutPlot && hasLoginAccess && teammate !== "None" ? (
-                  <div className="mt-3 rounded-lg border border-nrl-border bg-[#112147] p-3">
+                  <div className="mt-3 rounded-[10px] border border-nrl-border bg-[var(--background)] p-3 shadow-[var(--card-shadow)]">
                     <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                       <div className="text-[10px] font-semibold uppercase tracking-wide text-nrl-accent">
                         With vs Without {teammate}

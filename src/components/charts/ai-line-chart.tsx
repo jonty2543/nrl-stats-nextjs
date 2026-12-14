@@ -26,7 +26,7 @@ export function AiLineChart({ title, subtitle, yLabel, points }: AiLineChartProp
   ];
 
   return (
-    <div className="rounded-xl border border-nrl-border bg-[#13182f] p-4">
+    <div className="rounded-[10px] border border-nrl-border bg-[var(--background)] p-4 shadow-[var(--card-shadow)]">
       <div className="text-sm font-semibold text-nrl-text">{title}</div>
       {subtitle ? <div className="mt-1 text-xs text-nrl-muted">{subtitle}</div> : null}
       <div className="mt-4 h-64">

@@ -109,6 +109,7 @@
 .site-filter-label { display: grid; gap: 6px; font-size: 12px; color: var(--muted); }
 .site-filter-label select { padding: 8px 12px; color: var(--foreground); border: 1px solid var(--line); }
 .site-table-scroll { min-width: 0; max-width: 100%; overflow-x: auto; }
+.site-page :where(div:has(> table)) { border-radius: 10px; background: var(--background); box-shadow: var(--card-shadow); }
 .site-page :where(table) { width: 100%; font-size: 13px; }
 .site-page :where(thead th) { font-size: 12px; }
 .site-page :where(label, legend) { font-size: 12px; }

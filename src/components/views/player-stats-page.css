@@ -31,8 +31,13 @@
 
 :is(.player-stats-table, .team-stats-table) {
   border: 0;
+  border-radius: 10px;
+  background: var(--background);
+  box-shadow: var(--card-shadow);
+}
+
+:is(.player-stats-table, .team-stats-table) div:has(> table) {
   border-radius: 0;
-  background: transparent;
   box-shadow: none;
 }
 
@@ -42,11 +47,10 @@
   box-shadow: none;
 }
 
-/* Sticky header and identity cells frost over the wave backdrop as rows scroll beneath. */
+/* Sticky header and identity cells stay solid so rows scroll cleanly beneath them. */
 .player-stats-table :is(th, td:first-child:not([colspan])),
 .team-stats-table :is(th, .team-stats-identity) {
-  background: var(--sticky-background);
-  backdrop-filter: blur(20px);
+  background: var(--background);
 }
 
 :is(.player-stats-table, .team-stats-table) :is(thead th, tbody tr) {

@@ -348,8 +348,6 @@ function orderMarketsByAvailability(
 const IMPLIED_LINE_SIGMA = 16.85;
 const IMPLIED_TOTAL_SIGMA = 16.85;
 const BEST_BETS_CONFIG = {
-  maxCards: 6,
-  maxArbitrageCards: 5,
   minEdgePp: 0.75,
   minBookies: 2,
   minArbitragePct: 0.05,
@@ -2190,11 +2188,8 @@ function buildBestBets({
     const premiumCandidates = displaySorted.filter(
       (candidate) => betScoreStarRating(candidate.score).rating >= BEST_BETS_MIN_PREMIUM_STAR_RATING
     );
-    const displayCandidates = market === "Tryscorer"
-      ? premiumCandidates
-      : premiumCandidates.slice(0, BEST_BETS_CONFIG.maxCards);
 
-    return displayCandidates.map((candidate, index) => {
+    return premiumCandidates.map((candidate, index) => {
       const tags: string[] = [];
       if (index === 0) tags.push("Top Rated Bet");
       if (candidate.id === biggestEdgeId) tags.push("Highest Edge");
@@ -2323,8 +2318,7 @@ function buildArbitrageBets({
     .sort((a, b) => {
       if (Math.abs(a.returnPct - b.returnPct) > 1e-9) return b.returnPct - a.returnPct;
       return a.marketBookPct - b.marketBookPct;
-    })
-    .slice(0, BEST_BETS_CONFIG.maxArbitrageCards);
+    });
 }
 
 function BookieLogo({
@@ -4940,7 +4934,7 @@ function BestBetsHero({
   onOpenBetComposer: (selection: BookieBetSlipSelection) => void;
 }) {
   const [category, setCategory] = useState<"model" | "arbitrage">("model");
-  const [showAllPicks, setShowAllPicks] = useState(false);
+  const [showAllPicks, setShowAllPicks] = useState(true);
   const [selectedModelMarket, setSelectedModelMarket] = useState<BestBetMarketFilter>("All");
   const [selectedBestBetIds, setSelectedBestBetIds] = useState<Partial<Record<"model" | "arbitrage", string>>>({});
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -5104,7 +5098,7 @@ function BestBetsHero({
 
   const handleModelMarketChange = (market: BestBetMarketFilter) => {
     setSelectedModelMarket(market);
-    setShowAllPicks(false);
+    setShowAllPicks(true);
     window.requestAnimationFrame(() => {
       if (queueViewportRef.current) queueViewportRef.current.scrollTop = 0;
     });

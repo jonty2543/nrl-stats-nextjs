@@ -105,6 +105,42 @@ export function buildBetRatingMarketSignals({
   };
 }
 
+/** Each rating input on a 0–1 scale, for showing why a bet scored as it did. */
+export interface BetRatingFactors {
+  edge: number;
+  efficiency: number;
+  disagreement: number;
+  timing: number;
+  teamLists: number;
+}
+
+export function betRatingFactors({
+  edgePp,
+  eventDate,
+  eventKickoff,
+  nowMs = Date.now(),
+  efficiencyScore,
+  disagreementScore,
+  teamListsProcessed = false,
+}: {
+  edgePp: number;
+  eventDate: string;
+  eventKickoff?: string | null;
+  nowMs?: number;
+  efficiencyScore: number;
+  disagreementScore: number;
+  teamListsProcessed?: boolean;
+}): BetRatingFactors {
+  const edgeCurve = 1 / (1 + Math.exp(-Math.max(0, edgePp) / BET_SCORE_EDGE_CURVE_STEEPNESS_PP));
+  return {
+    edge: clamp((edgeCurve - 0.5) / 0.5, 0, 1),
+    efficiency: clamp(efficiencyScore, 0, 1),
+    disagreement: clamp(disagreementScore, 0, 1),
+    timing: eventProximityScore(eventKickoff ?? eventDate, nowMs),
+    teamLists: teamListsProcessed ? 1 : 0.5,
+  };
+}
+
 export function calculateBetRatingScore({
   edgePp,
   eventDate,

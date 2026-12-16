@@ -9,6 +9,7 @@ import { BettingSnapshotRefresh } from "@/components/views/betting-snapshot-stat
 import type { BettingOddsRow, BettingOddsSnapshot } from "@/lib/betting/types";
 import type { BettingSummaryGame } from "@/lib/supabase/queries";
 import { selectBettingMatchContext } from "@/lib/betting/page-context";
+import { canonicalTeamKey as normaliseTeamKey } from "@/lib/betting/team-key";
 
 export const dynamic = "force-dynamic";
 
@@ -20,29 +21,6 @@ function normalisePlayerKey(value: string): string {
   return value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 }
 
-function normaliseTeamKey(value: string): string {
-  const key = normalisePlayerKey(value);
-  if (!key) return "";
-  if (key === "new zealand" || key === "nz" || key === "nz kiwis" || key === "kiwis" || key === "new zealand kiwis") return "new zealand";
-  if (key.includes("broncos") || key === "brisbane") return "broncos";
-  if (key.includes("raiders") || key === "canberra") return "raiders";
-  if (key.includes("bulldogs") || key.includes("canterbury")) return "bulldogs";
-  if (key.includes("sharks") || key.includes("cronulla")) return "sharks";
-  if (key.includes("dolphins")) return "dolphins";
-  if (key.includes("titans") || key.includes("gold coast")) return "titans";
-  if (key.includes("sea eagles") || key.includes("manly")) return "sea eagles";
-  if (key.includes("storm") || key.includes("melbourne")) return "storm";
-  if (key.includes("knights") || key.includes("newcastle")) return "knights";
-  if (key.includes("warriors")) return "warriors";
-  if (key.includes("cowboys") || key.includes("north queensland")) return "cowboys";
-  if (key.includes("eels") || key.includes("parramatta")) return "eels";
-  if (key.includes("panthers") || key.includes("penrith")) return "panthers";
-  if (key.includes("rabbitohs") || key.includes("south sydney") || key === "souths") return "rabbitohs";
-  if (key.includes("dragons") || key.includes("st george")) return "dragons";
-  if (key.includes("roosters") || key.includes("sydney")) return "roosters";
-  if (key.includes("tigers") || key.includes("wests")) return "tigers";
-  return key;
-}
 
 function buildBettingMatchKey(home: string, away: string): string {
   return [normaliseTeamKey(home), normaliseTeamKey(away)].sort().join("|");

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth, useUser } from "@clerk/nextjs";
 import Image from "next/image";
 import Link from "next/link";
@@ -10,7 +10,9 @@ import { hasPremiumAccess } from "@/lib/access/pro-access";
 import { LockedValue, Panel, PanelHeading, DataTable } from "@/components/site/ui";
 import {
   BET_SCORE_SUSPICIOUS_EDGE_THRESHOLD_PP,
+  betRatingFactors,
   buildBetRatingMarketSignals,
+  type BetRatingFactors,
   calculateBetRatingScore,
   earlyMarketTimingScore,
   todayIsoInBrisbane,
@@ -25,6 +27,7 @@ import {
   type TrackedBetMarket,
 } from "@/lib/betting/types";
 import { calculateEdgePercentagePoints } from "@/lib/betting/calculations";
+import type { PickContext, PickContextSeries } from "@/lib/betting/pick-context";
 
 interface BettingDashboardProps {
   preview?: boolean;
@@ -136,6 +139,9 @@ interface BestBetCandidate {
   bestBookies: BettingBookie[];
   bestBookieCount: number;
   otherBookiePrices: BestBetBookiePrice[];
+  /** Every bookmaker's offer on this selection, best price first. */
+  offers: BookieOffer[];
+  factors: BetRatingFactors;
   odds: number;
   modelProbability: number;
   impliedProbability: number;
@@ -2120,6 +2126,19 @@ function buildBestBets({
         disagreementScore: signals.disagreementScore,
         teamListsProcessed: hasAnnouncedLineupsForGroup(group, lineupPlayersByMatch),
       });
+      const factors = betRatingFactors({
+        edgePp,
+        eventDate: group.date,
+        eventKickoff: kickoffKey ? kickoffsByMatch[kickoffKey] ?? null : null,
+        nowMs,
+        efficiencyScore: signals.efficiencyScore,
+        disagreementScore: signals.disagreementScore,
+        teamListsProcessed: hasAnnouncedLineupsForGroup(group, lineupPlayersByMatch),
+      });
+      const offers = BETTING_BOOKIE_COLUMNS
+        .map((bookie) => row.bookieOffers[bookie])
+        .filter((offer): offer is BookieOffer => offer != null)
+        .sort((a, b) => b.price - a.price);
       const kellyProbability = adjustedKellyProbability({
         modelProbability,
         impliedProbability: implied,
@@ -2145,6 +2164,8 @@ function buildBestBets({
         bestBookies,
         bestBookieCount: bestBookies.length,
         otherBookiePrices,
+        offers,
+        factors,
         odds,
         modelProbability,
         impliedProbability: implied,
@@ -4670,6 +4691,235 @@ export function BettingDashboard({
   );
 }
 
+function AddBetButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      title={label}
+      className="inline-grid h-7 w-7 shrink-0 cursor-pointer place-items-center rounded-full text-nrl-accent transition-colors hover:bg-nrl-accent/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-nrl-accent"
+    >
+      <svg viewBox="0 0 20 20" aria-hidden="true" className="h-[22px] w-[22px] fill-none stroke-current" strokeWidth="1.6" strokeLinecap="round">
+        <circle cx="10" cy="10" r="8.5" />
+        <path d="M10 6v8M6 10h8" />
+      </svg>
+    </button>
+  );
+}
+
+const PICK_FORM_HIT_COLOUR = "var(--positive)";
+const PICK_FORM_MISS_COLOUR = "#f4a259";
+
+function PickFormChart({ series, teamLogos, isH2H }: { isH2H: boolean; series: PickContextSeries; teamLogos: Record<string, string> }) {
+  const games = isH2H ? series.games.slice(-5) : series.games;
+  if (games.length === 0) return <p className="text-[10px] text-nrl-muted">No recent games for {series.title.toLowerCase()}.</p>;
+  if (isH2H) {
+    return (
+      <ol className="flex w-full max-w-[188px] justify-evenly" aria-label="Recent results, oldest to latest">
+        {games.map((game) => {
+          const result = game.value > 0 ? "W" : game.value < 0 ? "L" : "D";
+          const colour = result === "W" ? "bg-nrl-accent text-[#101e3f]" : result === "L" ? "bg-red-600 text-white" : "bg-slate-600 text-white";
+          const label = `${game.label} vs ${game.opponent ?? "Unknown"}`;
+          return (
+            <li key={game.key} className="flex flex-col items-center gap-2" title={label}>
+              <span className={`grid size-[24px] place-items-center rounded-full text-[12px] font-bold ${colour}`}>{result}</span>
+              <span className="sr-only">{label}</span>
+              <TeamLogoImage teamName={game.opponent} teamLogos={teamLogos} className="size-[16px]" />
+            </li>
+          );
+        })}
+      </ol>
+    );
+  }
+  const threshold = series.threshold;
+  const values = games.map((game) => game.value);
+  // Reserve label space inside the fixed plot, independent of the logo row.
+  const high = Math.max(0, threshold ?? 0, ...values);
+  const low = Math.min(0, threshold ?? 0, ...values);
+  const top = 14;
+  const bottom = low < 0 ? 62 : 70;
+  const scale = (bottom - top) / (high - low || 1);
+  const y = (value: number) => bottom - (value - low) * scale;
+  const visibleGames = 5;
+  const slotWidth = 39;
+  const plotWidth = Math.max(visibleGames, games.length) * slotWidth;
+  const barX = (index: number) => (index + 0.5) * slotWidth - 12;
+  const zeroY = y(0);
+  const hits = threshold == null ? null : values.filter((value) => (series.higherIsGood ? value > threshold : value < threshold)).length;
+  return (
+    <section aria-label={`Last ${games.length} games: ${series.title}`} className="min-w-0">
+      <div className="mb-1.5 flex items-center justify-between gap-3 max-md:sr-only text-[10px] text-nrl-muted">
+        <h4 className="m-0 font-medium">Last {games.length} · {series.title}</h4>
+        <span>{hits == null ? "Oldest → latest" : `${hits}/${games.length} hit`}</span>
+      </div>
+      <div className="grid w-full max-w-[260px] grid-cols-[195fr_45fr] items-start">
+        {/* Start at the newest games while keeping the timeline left to right. */}
+        <div dir="rtl" className="min-w-0 overflow-x-auto overscroll-x-contain [scrollbar-width:thin]" tabIndex={games.length > visibleGames ? 0 : undefined} role="region" aria-label={`${series.title} game history`}>
+          <div dir="ltr" style={{ width: `${Math.max(1, games.length / visibleGames) * 100}%` }}>
+            <svg viewBox={`0 0 ${plotWidth} 80`} className="block h-auto w-full" role="img" aria-label={`${series.title} in the last ${games.length} games, oldest to latest${threshold == null ? "" : `, against ${series.lineLabel}`}.`}>
+              <line x1="0" x2={plotWidth} y1={zeroY} y2={zeroY} stroke="rgba(154,164,191,0.35)" strokeWidth="1" />
+              {games.map((game, index) => {
+                const x = barX(index);
+                const valueY = y(game.value);
+                const hit = threshold == null ? null : series.higherIsGood ? game.value > threshold : game.value < threshold;
+                const fill = hit == null
+                  ? game.value > 0 ? "var(--positive)" : game.value < 0 ? "#f87171" : "var(--muted)"
+                  : hit ? PICK_FORM_HIT_COLOUR : PICK_FORM_MISS_COLOUR;
+                const barTop = Math.min(valueY, zeroY);
+                const barHeight = Math.max(1.5, Math.abs(zeroY - valueY));
+                return (
+                  <g key={game.key}>
+                    <title>{`${game.label} vs ${game.opponent ?? "Unknown"}: ${game.value}`}</title>
+                    <rect x={x} y={barTop} width="24" height={barHeight} rx="2" fill={fill} />
+                    <text x={x + 12} y={game.value < 0 ? barTop + barHeight + 12 : barTop - 4} textAnchor="middle" className="fill-nrl-text font-mono text-[10px] font-semibold">{game.value}</text>
+                  </g>
+                );
+              })}
+              {threshold != null ? (
+                <line x1="0" x2={plotWidth} y1={y(threshold)} y2={y(threshold)} stroke="var(--foreground)" strokeWidth="1" strokeDasharray="3 2" />
+              ) : null}
+            </svg>
+            <svg viewBox={`0 0 ${plotWidth} 16`} className="mt-[8px] block h-auto w-full" aria-hidden="true">
+              {games.map((game, index) => {
+                const logo = resolveTeamLogoUrl(game.opponent, teamLogos);
+                return logo ? <image key={game.key} href={logo} x={barX(index) + 4} width="16" height="16" preserveAspectRatio="xMidYMid meet" /> : null;
+              })}
+            </svg>
+          </div>
+        </div>
+        {threshold != null ? (
+          <svg viewBox="0 0 45 80" className="block w-full overflow-visible" aria-hidden="true">
+            <text x="5" y={y(threshold) + 3} className="fill-nrl-muted font-mono text-[10px]">{series.lineLabel}</text>
+          </svg>
+        ) : null}
+      </div>
+    </section>
+  );
+}
+
+function PickRecentForm({ bet, teamLogos }: { bet: BestBetCandidate; teamLogos: Record<string, string> }) {
+  const query = useMemo(() => new URLSearchParams({
+    market: bet.market,
+    match: bet.match,
+    selection: bet.selection,
+    date: bet.date.slice(0, 10),
+    line: bet.lineValue == null ? "" : String(bet.lineValue),
+  }).toString(), [bet.date, bet.lineValue, bet.market, bet.match, bet.selection]);
+  const [state, setState] = useState<{ query: string; context: PickContext | null; failed: boolean } | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(`/api/betting/pick-context?${query}`, { signal: controller.signal, cache: "no-store" })
+      .then((response) => {
+        if (!response.ok || !response.headers.get("content-type")?.includes("json")) throw new Error("Pick context unavailable");
+        return response.json() as Promise<PickContext>;
+      })
+      .then((context) => setState({ query, context, failed: false }))
+      .catch(() => { if (!controller.signal.aborted) setState({ query, context: null, failed: true }); });
+    return () => controller.abort();
+  }, [query, attempt]);
+  const current = state?.query === query ? state : null;
+  if (current?.failed) {
+    return <p role="status" className="text-[10px] text-nrl-muted">Recent form unavailable. <button type="button" onClick={() => setAttempt((value) => value + 1)} className="cursor-pointer font-semibold text-nrl-accent">Retry</button></p>;
+  }
+  if (!current?.context) return <p role="status" className="text-[10px] text-nrl-muted">Loading recent form…</p>;
+  const { series, ranks } = current.context;
+  return (
+    <>
+      {series.length > 0 ? <div className={`grid gap-4 max-md:my-[12px] max-md:w-[188px] max-md:max-w-full ${series.length > 1 ? "md:grid-cols-2" : ""}`}>{series.map((item) => <PickFormChart key={item.title} isH2H={bet.market === "H2H"} series={item} teamLogos={teamLogos} />)}</div> : null}
+      {ranks.length > 0 ? (
+        <dl aria-label="League ranks" className="mt-4 flex flex-wrap max-md:order-last max-md:mt-0 max-md:w-full gap-x-6 gap-y-2 text-[11px] text-nrl-muted">
+          {ranks.map((item) => (
+            <div key={item.label} className="flex items-baseline gap-1.5" title={`#${item.rank} of ${item.of}`}>
+              <dt>{item.label}</dt>
+              <dd className="m-0 font-mono text-[13px] font-bold" style={{ color: `hsl(${Math.round(item.favour * 120)} 70% 65%)` }}>#{item.rank}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+    </>
+  );
+}
+
+const PICK_RATING_FACTORS: Array<{ key: keyof BetRatingFactors; label: string }> = [
+  { key: "edge", label: "Probability edge" },
+  { key: "efficiency", label: "Market efficiency" },
+  { key: "disagreement", label: "Market disagreement" },
+  { key: "timing", label: "Kickoff timing" },
+  { key: "teamLists", label: "Team lists" },
+];
+
+function PickRatingFactors({ factors }: { factors: BetRatingFactors }) {
+  return (
+    <div className="pick-factors grid grid-cols-[minmax(100px,auto)_minmax(60px,1fr)_32px] items-center gap-x-3 gap-y-2 text-[10px] text-nrl-muted">
+      {PICK_RATING_FACTORS.map(({ key, label }) => {
+        const score = Math.round(factors[key] * 10);
+        return (
+          <div key={key} className="contents">
+            <span className="text-right">{label}</span>
+            <span className="h-[6px] overflow-hidden rounded-full bg-white/10" role="meter" aria-valuemin={0} aria-valuemax={10} aria-valuenow={score} aria-label={`${label}: ${score} of 10`}>
+              <span className="block h-full rounded-full bg-nrl-accent" style={{ width: `${factors[key] * 100}%` }} />
+            </span>
+            <b className="text-right font-mono text-[0.9em] text-nrl-text tabular-nums">{score}/10</b>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function PickPriceComparison({ bet }: { bet: BestBetCandidate }) {
+  const showLine = bet.market === "Line" || bet.market === "Total" || bet.market === "Tryscorer";
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full border-collapse whitespace-nowrap text-[11px]">
+        <caption className="sr-only">{formatBestBetMarketLabel(bet.market)} · {formatCompactBetSelection(bet.market, bet.selection, bet.lineValue)} · All bookmaker prices</caption>
+        <thead>
+          <tr className="border-b border-nrl-border text-left text-nrl-muted">
+            <th className="py-2 pr-3 font-medium">Bookmaker</th>
+            {showLine ? <th className="py-2 pr-3 font-medium">Line</th> : null}
+            <th className="py-2 pr-3 font-medium">Price</th>
+            <th className="py-2 pr-3 font-medium">Implied</th>
+            <th className="py-2 pr-3 font-medium">Model</th>
+            <th className="py-2 text-right font-medium">Edge</th>
+          </tr>
+        </thead>
+        <tbody>
+          {bet.offers.map((offer) => {
+            const modelProbability = modelPercentToProbability(offer.model) ?? bet.modelProbability;
+            const implied = impliedProbability(offer.price);
+            const edge = calculateEdgePercentagePoints(modelProbability, offer.price);
+            return (
+              <tr key={offer.bookie} className="border-b border-nrl-border/70 text-nrl-text">
+                <td className="py-2 pr-3">{offer.bookie}</td>
+                {showLine ? <td className="py-2 pr-3 font-mono">{offer.value == null ? "-" : bet.market === "Tryscorer" ? `${offer.value}+` : formatMarketLineValue(bet.market, offer.value)}</td> : null}
+                <td className="py-2 pr-3"><span className="inline-flex items-center gap-1.5"><BookieLogo bookie={offer.bookie} compact /><span className="font-mono">${formatPrice(offer.price)}</span></span></td>
+                <td className="py-2 pr-3 font-mono">{implied == null ? "-" : `${(implied * 100).toFixed(1)}%`}</td>
+                <td className="py-2 pr-3 font-mono">{(modelProbability * 100).toFixed(1)}%</td>
+                <td className={`py-2 text-right font-mono ${edge != null && edge > 0 ? "text-nrl-accent" : "text-nrl-muted"}`}>{edge == null ? "-" : `${edge > 0 ? "+" : ""}${edge.toFixed(1)} pp`}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function BestBetDetails({ bet, teamLogos, onOpenMarket, id }: { bet: BestBetCandidate; teamLogos: Record<string, string>; onOpenMarket: (bet: BestBetCandidate) => void; id: string }) {
+  return (
+    <section id={id} aria-label={`Why ${formatCompactBetSelection(bet.market, bet.selection, bet.lineValue)} is rated this way`} className="pick-details col-span-full min-w-0 rounded-md border border-nrl-border bg-[#101e3f] p-4 text-nrl-muted max-md:-mt-3 max-md:rounded-t-none max-md:border-t-0 max-md:px-3 max-md:pt-1">
+      <div className="grid gap-x-8 gap-y-5 max-md:flex max-md:flex-wrap max-md:items-center max-md:gap-x-[16px] max-md:gap-y-[12px] lg:grid-cols-[minmax(0,1fr)_minmax(260px,340px)]">
+        <div className="min-w-0 max-md:contents"><PickRecentForm bet={bet} teamLogos={teamLogos} /></div>
+        <PickRatingFactors factors={bet.factors} />
+      </div>
+      <div className="mt-4"><PickPriceComparison bet={bet} /></div>
+      <button type="button" onClick={() => onOpenMarket(bet)} className="mt-3 cursor-pointer text-[11px] font-semibold text-nrl-accent">View match market →</button>
+    </section>
+  );
+}
+
 function BestBetsHero({
   modelBets,
   arbitrageBets,
@@ -4870,6 +5120,7 @@ function BestBetsHero({
     });
   };
 
+  const [openPickId, setOpenPickId] = useState<string | null>(null);
   const openBestBetComposer = (bet: BestBetCandidate) => {
     onOpenBetComposer({
       bookie: bet.bestBookie,
@@ -4967,11 +5218,13 @@ function BestBetsHero({
         </div>
       ) : !isArbitrage ? (
         <>
-          <div className="grid gap-3 pt-4 md:grid-cols-2 xl:grid-cols-3">
+          {/* Dense flow lets the rest of an opened card's row fill in above its full-width details. */}
+          <div className="grid grid-flow-row-dense gap-3 pt-4 md:grid-cols-2 xl:grid-cols-3">
             {(activeItems as BestBetCandidate[]).slice(0, showAllPicks ? undefined : 3).map((bet) => {
               const locked = !canAccessPremium && bet.id !== weeklyFreeBet?.id;
               return (
-                <article key={bet.id} className="min-w-0 rounded-md border border-nrl-border border-t border-t-nrl-accent bg-[#101e3f] p-3">
+                <Fragment key={bet.id}>
+                <article className={`pick-card min-w-0 rounded-md border border-nrl-border border-t border-t-nrl-accent bg-[#101e3f] p-3 ${!locked && openPickId === bet.id ? "max-md:rounded-b-none max-md:border-b-0" : ""}`}>
                   {locked ? (
                     <div className="flex min-h-48 flex-col items-start justify-center gap-3">
                       <BetScoreStars score={null} blurred />
@@ -4982,31 +5235,39 @@ function BestBetsHero({
                   ) : (
                     <>
                       <div className="flex items-start justify-between gap-2">
-                        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 max-md:gap-x-[10px]">
                           <h3 className="min-w-0 truncate text-base font-bold leading-tight text-nrl-text" title={formatCompactBetSelection(bet.market, bet.selection, bet.lineValue)}>{bet.market === "Tryscorer" ? bet.selection : formatCompactBetSelection(bet.market, bet.selection, bet.lineValue)}</h3>
                           <span className="inline-flex shrink-0 items-center gap-1.5 text-[9px] text-nrl-muted">
                             <MatchLogoCluster match={bet.match} teamLogos={teamLogos} className="h-4 w-4" separated />
                             <span>{formatCompactDateLabel(bet.date)}</span>
                           </span>
                         </div>
-                        <BetScoreStars score={bet.score} blurred={false} className="shrink-0 text-base" />
+                        <span className="flex shrink-0 items-center gap-2 max-md:-mb-[6px] max-md:gap-[12px]">
+                          <BetScoreStars score={bet.score} blurred={false} className="text-base max-md:text-[24px] max-md:gap-0" />
+                          <AddBetButton label={`Add ${formatCompactBetSelection(bet.market, bet.selection, bet.lineValue)} to bet tracker`} onClick={() => openBestBetComposer(bet)} />
+                        </span>
                       </div>
                       <p className="mt-1 text-[10px] text-nrl-muted">{bet.market === "Tryscorer" ? `${bet.lineValue ?? 1}+ tries` : formatBestBetMarketLabel(bet.market)}</p>
-                      <div className="my-3 grid grid-cols-3 gap-2">
+                      <div className="pick-prices my-3 grid grid-cols-3 gap-2">
                         <div><p className="text-[10px] text-nrl-muted">Model price</p><p className="mt-1 font-mono text-base font-bold text-nrl-text">{formatPrice(1 / bet.modelProbability)}</p></div>
                         <div><p className="text-[10px] text-nrl-muted">Edge</p><p className="mt-1 font-mono text-base font-bold text-nrl-accent">+{bet.edgePp.toFixed(1)}%</p></div>
                         <div><p className="truncate text-[10px] text-nrl-muted">{bet.bestBookie}</p><div className="mt-1 flex items-center gap-1.5"><BookieLogo bookie={bet.bestBookie} compact /><span className="font-mono text-base font-bold text-nrl-text">{formatPrice(bet.odds)}</span></div></div>
                       </div>
-                      <details className="border-t border-nrl-border pt-2 text-[10px]">
-                        <summary className="cursor-pointer font-medium text-nrl-text">Why this rating & price comparison</summary>
-                        <p className="mt-3 leading-relaxed text-nrl-muted">Model probability {(bet.modelProbability * 100).toFixed(1)}%, compared with {(bet.impliedProbability * 100).toFixed(1)}% implied by the best price. Ratings also account for market quality and timing.</p>
-                        <div className="mt-3 flex flex-wrap gap-2">{bet.otherBookiePrices.map((price) => <span key={price.bookie} className="rounded border border-nrl-border px-2 py-1 text-nrl-muted">{price.bookie} {formatPrice(price.price)}</span>)}</div>
-                        <button type="button" onClick={() => onOpenMarket(bet)} className="mt-3 cursor-pointer font-semibold text-nrl-accent">View match market →</button>
-                        <button type="button" onClick={() => openBestBetComposer(bet)} className="mt-3 ml-4 cursor-pointer font-semibold text-nrl-accent">Add to tracker +</button>
-                      </details>
+                      <button
+                        type="button"
+                        aria-expanded={openPickId === bet.id}
+                        aria-controls={`best-bet-details-${bet.id}`}
+                        onClick={() => setOpenPickId((current) => (current === bet.id ? null : bet.id))}
+                        className="flex w-full cursor-pointer items-center gap-1.5 border-t border-nrl-border pt-2 text-left text-[10px] font-medium text-nrl-text"
+                      >
+                        <span aria-hidden="true" className={`text-[8px] transition-transform ${openPickId === bet.id ? "rotate-90" : ""}`}>▶</span>
+                        Why this rating & price comparison
+                      </button>
                     </>
                   )}
                 </article>
+                {!locked && openPickId === bet.id ? <BestBetDetails id={`best-bet-details-${bet.id}`} bet={bet} teamLogos={teamLogos} onOpenMarket={onOpenMarket} /> : null}
+                </Fragment>
               );
             })}
           </div>

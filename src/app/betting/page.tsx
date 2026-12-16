@@ -1,7 +1,4 @@
-import Link from "next/link";
-import { createBettingPreview } from "@/lib/betting/preview-data";
 import { auth } from "@clerk/nextjs/server";
-import { headers } from "next/headers";
 import { BettingDashboard } from "@/components/views/betting-dashboard";
 import { getServerPremiumAccess } from "@/lib/access/pro-access-server";
 import { readPreparedBettingSnapshot } from "@/lib/betting/prepared-snapshot-store";
@@ -12,8 +9,6 @@ import { selectBettingMatchContext } from "@/lib/betting/page-context";
 import { canonicalTeamKey as normaliseTeamKey } from "@/lib/betting/team-key";
 
 export const dynamic = "force-dynamic";
-
-const LOCALHOST_NAMES = new Set(["localhost", "127.0.0.1", "::1"]);
 
 
 function normalisePlayerKey(value: string): string {
@@ -31,12 +26,6 @@ function parseBettingMatch(match: string): { home: string; away: string } | null
   return { home: parts[0] ?? "", away: parts.slice(1).join(" v ") };
 }
 
-async function isLocalhostRequest(): Promise<boolean> {
-  const headerStore = await headers();
-  const host = headerStore.get("host")?.split(":")[0].toLowerCase() ?? "";
-  const forwardedHost = headerStore.get("x-forwarded-host")?.split(":")[0].toLowerCase() ?? "";
-  return LOCALHOST_NAMES.has(host) || LOCALHOST_NAMES.has(forwardedHost);
-}
 
 function bettingSnapshotDates(snapshot: BettingOddsSnapshot): string[] {
   return Array.from(new Set([
@@ -146,23 +135,14 @@ function buildTeamFormByMatchKey(games: BettingSummaryGame[]): Record<string, st
   );
 }
 
-export default async function BettingPage({ searchParams }: { searchParams: Promise<{ preview?: string }> }) {
-  const params = await searchParams;
-  const localhostRequest = await isLocalhostRequest();
-  const canPreview = process.env.NODE_ENV === "development" && localhostRequest;
-  if (canPreview && params.preview === "1") {
-    const preview = createBettingPreview();
-    const prepared = await readPreparedBettingSnapshot();
-    const teamLogos = { ...prepared?.teamLogos, ...prepared?.summary.teamLogos };
-    return <BettingDashboard {...preview} teamLogos={teamLogos} preview canAccessPremium />;
-  }
+export default async function BettingPage() {
   const { userId } = await auth();
   const [prepared, canAccessPremium] = await Promise.all([
     readPreparedBettingSnapshot(),
     getServerPremiumAccess(userId),
   ]);
   if (!prepared) {
-    return <div role="status" className="border border-nrl-border bg-nrl-panel p-5 text-sm text-nrl-muted">Betting data is temporarily unavailable. The prepared snapshot needs a successful refresh. {canPreview ? <Link className="site-text-action" href="/betting?preview=1">Preview sample markets</Link> : null}</div>;
+    return <div role="status" className="border border-nrl-border bg-nrl-panel p-5 text-sm text-nrl-muted">Betting data is temporarily unavailable. The prepared snapshot needs a successful refresh.</div>;
   }
   const { odds: snapshot, summary: bettingSummary, playerImages, teamLogos } = prepared;
   const visibleSnapshot = filterTryscorersToLineups(
@@ -176,7 +156,6 @@ export default async function BettingPage({ searchParams }: { searchParams: Prom
 
   return (
     <>
-    {canPreview ? <div className="mb-4"><Link className="site-text-action" href="/betting?preview=1">Preview sample markets</Link></div> : null}
     <BettingSnapshotRefresh />
     <BettingDashboard
       snapshot={visibleSnapshot}

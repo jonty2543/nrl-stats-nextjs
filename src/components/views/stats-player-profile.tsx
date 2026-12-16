@@ -105,6 +105,7 @@ export function StatsPlayerProfile({
   const columns = useMemo(() => COLUMNS.filter(([stat]) => rows.some((row) => numeric(row[stat]) != null)), [rows]);
   const years = useMemo(() => Array.from(new Set(rows.map((row) => row.Year))).sort((a, b) => b.localeCompare(a)), [rows]);
   const opponents = useMemo(() => Array.from(new Set(rows.map((row) => row.Opponent).filter((value): value is string => Boolean(value)))).sort(), [rows]);
+  const positions = useMemo(() => Array.from(new Set(rows.map((row) => row.Position).filter((value): value is string => Boolean(value)))).sort(), [rows]);
   const teammateOptions = useMemo(() => {
     const teams = new Set(rows.map((row) => row.Team));
     return Array.from(new Set(teammateRows.filter((row) => teams.has(row.Team) && row.Name !== playerName).map((row) => row.Name))).sort();
@@ -116,6 +117,7 @@ export function StatsPlayerProfile({
   const [logSeasons, setLogSeasons] = useState<string[]>(() => years.slice(0, 1));
   const [plotSeasons, setPlotSeasons] = useState<string[]>(years);
   const [opponent, setOpponent] = useState("");
+  const [position, setPosition] = useState("");
   const [venue, setVenue] = useState("");
   const [teammate, setTeammate] = useState("");
   const [teammateMode, setTeammateMode] = useState<"with" | "without">("with");
@@ -134,6 +136,7 @@ export function StatsPlayerProfile({
     const base = rows.filter((row) => {
       if (!activeSeasons.includes(row.Year)) return false;
       if (opponent && row.Opponent !== opponent) return false;
+      if (position && row.Position !== position) return false;
       if (venue && venueOf(row) !== venue) return false;
       const minutes = numeric(row["Mins Played"]);
       if (minMinutes && (minutes == null || minutes < Number(minMinutes))) return false;
@@ -146,7 +149,7 @@ export function StatsPlayerProfile({
       if (sort.key === "date") return (sortTime(a, info) - sortTime(b, info)) * direction;
       return ((numeric(a[sort.key]) ?? -Infinity) - (numeric(b[sort.key]) ?? -Infinity)) * direction;
     });
-  }, [activeSeasons, info, maxMinutes, minMinutes, opponent, rows, sort, teammate, teammateMode, teammateRows, venue]);
+  }, [activeSeasons, info, maxMinutes, minMinutes, opponent, position, rows, sort, teammate, teammateMode, teammateRows, venue]);
 
   const plotStats = columns.filter(([stat]) => stat !== "Mins Played");
   const plotLabel = plotStats.find(([stat]) => stat === plotStat)?.[0] ?? "Fantasy";
@@ -163,6 +166,7 @@ export function StatsPlayerProfile({
     setPlotSeasons(years);
     setOpponent("");
     setVenue("");
+    setPosition("");
     setTeammate("");
     setTeammateMode("with");
     setMinMinutes("");
@@ -217,6 +221,7 @@ export function StatsPlayerProfile({
               )}
               <label><span>Opponent</span><select value={opponent} onChange={(event) => setOpponent(event.target.value)}><option value="">All opponents</option>{opponents.map((name) => <option key={name}>{name}</option>)}</select></label>
               <label><span>Venue</span><select value={venue} onChange={(event) => setVenue(event.target.value)}><option value="">Home + away</option><option>Home</option><option>Away</option></select></label>
+              <label><span>Position</span><select value={position} onChange={(event) => setPosition(event.target.value)}><option value="">All positions</option>{positions.map((name) => <option key={name}>{name}</option>)}</select></label>
             </>}
           >
             <label><span>Teammate</span><select value={teammate} onChange={(event) => setTeammate(event.target.value)}><option value="">All teammates</option>{teammateOptions.map((name) => <option key={name}>{name}</option>)}</select></label>
@@ -248,7 +253,7 @@ export function StatsPlayerProfile({
               <table>
                 <thead>
                   <tr>
-                    {[["date", "Date"], ["round", "Round"], ["opponent", "Opp"], ["result", "Result"], ...columns.map(([stat, label]) => [stat, label])].map(([key, label]) => {
+                    {[["date", "Date"], ["round", "Round"], ["opponent", "Opp"], ["result", "Result"], ["position", "Position"], ...columns.map(([stat, label]) => [stat, label])].map(([key, label]) => {
                       const sortable = key === "date" || columns.some(([stat]) => stat === key);
                       return (
                         <th key={key} scope="col" aria-sort={sort.key === key ? (sort.direction === "asc" ? "ascending" : "descending") : "none"} title={sortable && key !== "date" ? key : undefined}>
@@ -274,6 +279,7 @@ export function StatsPlayerProfile({
                           )}
                         </td>
                         <td>{info(row).result ?? "—"}</td>
+                        <td>{row.Position || "—"}</td>
                         {columns.map(([stat]) => <td key={stat}>{format(numeric(row[stat]), stat)}</td>)}
                       </tr>
                     );

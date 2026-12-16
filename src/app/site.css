@@ -143,7 +143,7 @@
   .pick-card > button[aria-expanded] { font-size: 9px; line-height: normal; font-weight: 400; gap: 6px; padding-top: 7px; }
   .pick-card > button[aria-expanded] > span { font-size: 7px; }
 
-  .betting-top-picks .pick-details { padding: 4px 12px 11px; }
+  .betting-top-picks .pick-details { padding: 28px 12px 11px; }
   /* Stacked like the NBA Top Picks: full-width chart, centred factors, then ranks and prices. */
   .pick-details .pick-factors {
     width: min(100%, 420px);
@@ -156,6 +156,7 @@
   .pick-factors [role="meter"] { height: 3.5px; }
   .pick-factors b { font: 700 10px/1.5 var(--font-sans), sans-serif; }
   .pick-details svg text { font-size: 12px; }
+  .pick-details svg text.pick-round { font-size: 7px; }
   .pick-details dl { font-size: 11px; }
   .pick-details :is(th, td) { font-size: 10px; }
   .pick-details div:has(> table) { background: transparent; border-radius: 0; box-shadow: none; }

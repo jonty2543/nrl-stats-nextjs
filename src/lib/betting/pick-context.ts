@@ -217,6 +217,8 @@ export function buildPickContext(request: PickContextRequest, teamRows: TeamStat
     series: [teamSeries(teamRows, teamKey, `${shortName(teamKey)} margin`, (row) => row["Point Differential"] ?? ((row.Points ?? 0) - (row["Opponent Points"] ?? 0)), threshold, true)],
     ranks: [
       ...rank(`${shortName(teamKey)} points scored`, rankTeams(rankRows, teamKey, (row) => row.Points ?? 0), true),
+      ...rank(`${shortName(teamKey)} points conceded`, rankTeams(rankRows, teamKey, (row) => row["Opponent Points"] ?? 0), false),
+      ...rank(`${shortName(opponentKey)} points scored`, rankTeams(rankRows, opponentKey, (row) => row.Points ?? 0), false),
       ...rank(`${shortName(opponentKey)} points conceded`, rankTeams(rankRows, opponentKey, (row) => row["Opponent Points"] ?? 0), true),
     ],
   };

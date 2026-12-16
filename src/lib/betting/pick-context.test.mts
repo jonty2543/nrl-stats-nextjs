@@ -34,7 +34,7 @@ test("a line pick charts the selected team's recent margins against the line", (
   assert.equal(series.games[0].label, "Round 1, 2026");
   assert.equal(series.threshold, 6.5);
   assert.equal(series.higherIsGood, true);
-  assert.deepEqual(context.ranks.map((rank) => rank.label), ["Storm points scored", "Panthers points conceded"]);
+  assert.deepEqual(context.ranks.map((rank) => rank.label), ["Storm points scored", "Storm points conceded", "Panthers points scored", "Panthers points conceded"]);
 });
 
 test("an under total charts both teams' match points and favours low-scoring ranks", () => {

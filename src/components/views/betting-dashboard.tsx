@@ -4292,18 +4292,29 @@ function AddBetButton({ label, onClick }: { label: string; onClick: () => void }
 const PICK_FORM_HIT_COLOUR = "var(--positive)";
 const PICK_FORM_MISS_COLOUR = "#f4a259";
 
+/** "Round 12, 2026" → "R12"; finals codes such as "FW1" stay, and longer names shrink to initials ("Grand Final" → "GF"). */
+function shortRoundLabel(label: string): string {
+  const name = label.split(",")[0].trim();
+  const round = /^Round\s+(\d+)$/i.exec(name);
+  if (round) return `R${round[1]}`;
+  return /\s/.test(name) ? name.split(/\s+/).map((word) => word[0]?.toUpperCase() ?? "").join("") : name;
+}
+
 function PickFormChart({ series, teamLogos, isH2H }: { isH2H: boolean; series: PickContextSeries; teamLogos: Record<string, string> }) {
-  const games = isH2H ? series.games.slice(-5) : series.games;
+  const games = series.games;
   if (games.length === 0) return <p className="text-[10px] text-nrl-muted">No recent games for {series.title.toLowerCase()}.</p>;
   if (isH2H) {
     return (
-      <ol className="flex w-full max-w-[188px] justify-evenly max-md:mx-auto max-md:max-w-[260px]" aria-label="Recent results, oldest to latest">
+      // The newest results show first, filling the column (eight on mobile); older ones scroll in from the left.
+      <div dir="rtl" className="w-full max-w-[200px] overflow-x-auto lg:max-w-none overscroll-x-contain pb-1.5 [scrollbar-width:thin] max-md:mx-auto max-md:max-w-[320px]" tabIndex={games.length > 5 ? 0 : undefined} role="region" aria-label={`${series.title} results`}>
+      <ol dir="ltr" className={`flex w-max ${games.length <= 5 ? "min-w-full justify-evenly" : ""}`} aria-label="Recent results, oldest to latest">
         {games.map((game) => {
           const result = game.value > 0 ? "W" : game.value < 0 ? "L" : "D";
           const colour = result === "W" ? "bg-nrl-accent text-[#101e3f]" : result === "L" ? "bg-red-600 text-white" : "bg-slate-600 text-white";
           const label = `${game.label} vs ${game.opponent ?? "Unknown"}`;
           return (
-            <li key={game.key} className="flex flex-col items-center gap-2" title={label}>
+            <li key={game.key} className="flex w-[40px] shrink-0 flex-col items-center gap-2" title={label}>
+              <span aria-hidden="true" className="site-compact -mb-1 font-mono text-[7px] text-nrl-muted">{shortRoundLabel(game.label)}</span>
               <span className={`grid size-[24px] place-items-center rounded-full text-[12px] font-bold ${colour}`}>{result}</span>
               <span className="sr-only">{label}</span>
               <TeamLogoImage teamName={game.opponent} teamLogos={teamLogos} className="size-[16px]" />
@@ -4311,6 +4322,7 @@ function PickFormChart({ series, teamLogos, isH2H }: { isH2H: boolean; series: P
           );
         })}
       </ol>
+      </div>
     );
   }
   const threshold = series.threshold;
@@ -4327,22 +4339,19 @@ function PickFormChart({ series, teamLogos, isH2H }: { isH2H: boolean; series: P
   const plotWidth = Math.max(visibleGames, games.length) * slotWidth;
   const barX = (index: number) => (index + 0.5) * slotWidth - 12;
   const zeroY = y(0);
-  const hits = threshold == null ? null : values.filter((value) => (series.higherIsGood ? value > threshold : value < threshold)).length;
   return (
     <section aria-label={`Last ${games.length} games: ${series.title}`} className="min-w-0">
-      <div aria-hidden="true" className={`mb-1.5 flex items-center gap-2 text-[10px] text-nrl-muted md:hidden ${threshold != null ? "pr-[16%]" : ""}`}>
-        <span>Oldest</span>
-        <span className="relative h-px flex-1 bg-nrl-border after:absolute after:-top-[3px] after:right-0 after:border-y-[3.5px] after:border-l-[5px] after:border-y-transparent after:border-l-nrl-border after:content-['']" />
-        <span>Latest</span>
-      </div>
       <div className="mb-1.5 flex items-center justify-between gap-3 max-md:sr-only text-[10px] text-nrl-muted">
         <h4 className="m-0 font-medium">Last {games.length} · {series.title}</h4>
-        <span>{hits == null ? "Oldest → latest" : `${hits}/${games.length} hit`}</span>
       </div>
-      <div className="grid w-full max-w-[260px] grid-cols-[195fr_45fr] items-start max-md:max-w-none">
+      <div className="grid w-full max-w-[260px] grid-cols-[195fr_45fr] items-start max-md:max-w-none max-md:grid-cols-[minmax(0,1fr)_44px] max-md:pl-[28px]">
         {/* Start at the newest games while keeping the timeline left to right. */}
         <div dir="rtl" className="min-w-0 overflow-x-auto overscroll-x-contain [scrollbar-width:thin]" tabIndex={games.length > visibleGames ? 0 : undefined} role="region" aria-label={`${series.title} game history`}>
-          <div dir="ltr" className="[--pick-form-visible:5] max-md:[--pick-form-visible:8]" style={{ width: `max(100%, calc(${games.length} / var(--pick-form-visible) * 100%))` }}>
+          {/* Desktop fits five games; mobile keeps each game ~44px wide, so a wider screen shows more of them. */}
+          <div dir="ltr" className="[width:max(100%,calc(var(--pick-form-games)/5*100%))] max-md:[width:max(100%,calc(var(--pick-form-games)*44px))]" style={{ "--pick-form-games": games.length } as React.CSSProperties}>
+            <svg viewBox={`0 0 ${plotWidth} 14`} className="block h-auto w-full" aria-hidden="true">
+              {games.map((game, index) => <text key={game.key} x={barX(index) + 12} y="9" textAnchor="middle" className="pick-round site-compact fill-nrl-muted font-mono text-[7px]">{shortRoundLabel(game.label)}</text>)}
+            </svg>
             <svg viewBox={`0 0 ${plotWidth} 80`} className="block h-auto w-full" role="img" aria-label={`${series.title} in the last ${games.length} games, oldest to latest${threshold == null ? "" : `, against ${series.lineLabel}`}.`}>
               <line x1="0" x2={plotWidth} y1={zeroY} y2={zeroY} stroke="rgba(154,164,191,0.35)" strokeWidth="1" />
               {games.map((game, index) => {
@@ -4366,18 +4375,20 @@ function PickFormChart({ series, teamLogos, isH2H }: { isH2H: boolean; series: P
                 <line x1="0" x2={plotWidth} y1={y(threshold)} y2={y(threshold)} stroke="var(--foreground)" strokeWidth="1" strokeDasharray="3 2" />
               ) : null}
             </svg>
-            <svg viewBox={`0 0 ${plotWidth} 16`} className="mt-[8px] block h-auto w-full" aria-hidden="true">
+            <svg viewBox={`0 0 ${plotWidth} 24`} className="block h-auto w-full" aria-hidden="true">
               {games.map((game, index) => {
                 const logo = resolveTeamLogoUrl(game.opponent, teamLogos);
-                return logo ? <image key={game.key} href={logo} x={barX(index) + 4} width="16" height="16" preserveAspectRatio="xMidYMid meet" /> : null;
+                return logo ? <image key={game.key} href={logo} x={barX(index) + 4} y="8" width="16" height="16" preserveAspectRatio="xMidYMid meet" /> : null;
               })}
             </svg>
           </div>
         </div>
         {threshold != null ? (
-          <svg viewBox="0 0 45 80" className="block w-full overflow-visible" aria-hidden="true">
-            <text x="5" y={y(threshold) + 3} className="fill-nrl-muted font-mono text-[10px]">{series.lineLabel}</text>
-          </svg>
+          // The history scrolls at a different scale on mobile, so place the line label as a share of
+          // its height: 14 units of round labels + 80 of plot + 24 of logos.
+          <div aria-hidden="true" className="relative self-stretch">
+            <span className="absolute left-[5px] -translate-y-1/2 font-mono text-[11px] text-nrl-muted" style={{ top: `${((y(threshold) + 14) / 118) * 100}%` }}>{series.lineLabel}</span>
+          </div>
         ) : null}
       </div>
     </section>
@@ -4413,9 +4424,9 @@ function PickRecentForm({ bet, teamLogos }: { bet: BestBetCandidate; teamLogos: 
   const { series, ranks } = current.context;
   return (
     <>
-      {series.length > 0 ? <div className={`grid gap-4 max-md:w-full ${series.length > 1 ? "md:grid-cols-2" : ""}`}>{series.map((item) => <PickFormChart key={item.title} isH2H={bet.market === "H2H"} series={item} teamLogos={teamLogos} />)}</div> : null}
+      {series.length > 0 ? <div className={`grid gap-4 max-md:w-full lg:col-start-1 lg:row-start-1 lg:self-end ${series.length > 1 ? "md:grid-cols-2" : ""}`}>{series.map((item) => <PickFormChart key={item.title} isH2H={bet.market === "H2H"} series={item} teamLogos={teamLogos} />)}</div> : null}
       {ranks.length > 0 ? (
-        <dl aria-label="League ranks" className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-[11px] text-nrl-muted max-md:order-last max-md:mt-0 max-md:grid max-md:grid-cols-[repeat(2,auto)] max-md:justify-center max-md:gap-x-8 max-md:gap-y-2.5">
+        <dl aria-label="League ranks" className={`mt-4 flex lg:col-start-1 lg:row-start-2 lg:mt-0 lg:self-start ${bet.market === "H2H" ? "lg:grid lg:grid-cols-[repeat(2,auto)] lg:justify-start" : "lg:col-span-full lg:justify-center lg:pt-2"} lg:gap-x-8 lg:gap-y-2 flex-wrap gap-x-6 gap-y-2 text-[11px] text-nrl-muted max-md:order-last max-md:mt-0 max-md:grid max-md:grid-cols-[repeat(2,auto)] max-md:justify-center max-md:gap-x-8 max-md:gap-y-2.5`}>
           {ranks.map((item) => (
             <div key={item.label} className="flex items-baseline gap-1.5" title={`#${item.rank} of ${item.of}`}>
               <dt>{item.label}</dt>
@@ -4436,9 +4447,9 @@ const PICK_RATING_FACTORS: Array<{ key: keyof BetRatingFactors; label: string }>
   { key: "teamLists", label: "Team lists" },
 ];
 
-function PickRatingFactors({ factors }: { factors: BetRatingFactors }) {
+function PickRatingFactors({ factors, className = "" }: { factors: BetRatingFactors; className?: string }) {
   return (
-    <div className="pick-factors grid grid-cols-[minmax(100px,auto)_minmax(60px,1fr)_32px] items-center gap-x-3 gap-y-2 text-[10px] text-nrl-muted">
+    <div className={`pick-factors ${className} grid grid-cols-[minmax(100px,auto)_minmax(60px,1fr)_32px] items-center gap-x-3 gap-y-2 text-[10px] text-nrl-muted`}>
       {PICK_RATING_FACTORS.map(({ key, label }) => {
         const score = Math.round(factors[key] * 10);
         return (
@@ -4459,14 +4470,13 @@ function PickPriceComparison({ bet }: { bet: BestBetCandidate }) {
   const showLine = bet.market === "Line" || bet.market === "Total" || bet.market === "Tryscorer";
   return (
     <div className="overflow-x-auto">
-      <table className="w-full border-collapse whitespace-nowrap text-[11px]">
-        <caption className="py-2 text-left text-[10px] text-nrl-muted md:sr-only">{formatBestBetMarketLabel(bet.market)} · {formatCompactBetSelection(bet.market, bet.selection, bet.lineValue)} · All bookmaker prices</caption>
+      <table className="site-compact w-full border-collapse whitespace-nowrap text-[11px]">
+        <caption className="sr-only">{formatBestBetMarketLabel(bet.market)} · {formatCompactBetSelection(bet.market, bet.selection, bet.lineValue)} · All bookmaker prices</caption>
         <thead>
           <tr className="border-b border-nrl-border text-left text-nrl-muted">
             <th className="py-2 pr-3 font-medium">Bookmaker</th>
             {showLine ? <th className="py-2 pr-3 font-medium">Line</th> : null}
             <th className="py-2 pr-3 font-medium">Price</th>
-            <th className="py-2 pr-3 font-medium max-md:hidden">Implied</th>
             <th className="py-2 pr-3 font-medium">Model</th>
             <th className="py-2 text-right font-medium">Edge</th>
           </tr>
@@ -4474,14 +4484,12 @@ function PickPriceComparison({ bet }: { bet: BestBetCandidate }) {
         <tbody>
           {bet.offers.map((offer) => {
             const modelProbability = modelPercentToProbability(offer.model) ?? bet.modelProbability;
-            const implied = impliedProbability(offer.price);
             const edge = calculateEdgePercentagePoints(modelProbability, offer.price);
             return (
               <tr key={offer.bookie} className="border-b border-nrl-border/70 text-nrl-text">
                 <td className="py-2 pr-3">{offer.bookie}</td>
                 {showLine ? <td className="py-2 pr-3 font-mono">{offer.value == null ? "-" : bet.market === "Tryscorer" ? `${offer.value}+` : formatMarketLineValue(bet.market, offer.value)}</td> : null}
                 <td className="py-2 pr-3"><span className="inline-flex items-center gap-1.5"><BookieLogo bookie={offer.bookie} compact /><span className="font-mono">${formatPrice(offer.price)}</span></span></td>
-                <td className="py-2 pr-3 font-mono max-md:hidden">{implied == null ? "-" : `${(implied * 100).toFixed(1)}%`}</td>
                 <td className="py-2 pr-3 font-mono">{(modelProbability * 100).toFixed(1)}%</td>
                 <td className={`py-2 text-right font-mono ${edge != null && edge > 0 ? "text-nrl-accent" : "text-nrl-muted"}`}>{edge == null ? "-" : `${edge > 0 ? "+" : ""}${edge.toFixed(1)} pp`}</td>
               </tr>
@@ -4499,11 +4507,13 @@ function BestBetDetails({ bet, teamLogos, id, embedded = false }: { bet: BestBet
     : "col-span-full rounded-md border border-nrl-border bg-[#101e3f] p-4 max-md:-mt-4 max-md:rounded-t-none max-md:border-t-0 max-md:px-3 max-md:pt-1";
   return (
     <section id={id} aria-label={`Why ${formatCompactBetSelection(bet.market, bet.selection, bet.lineValue)} is rated this way`} className={`pick-details min-w-0 whitespace-normal text-nrl-muted ${frameClass}`}>
-      <div className="grid gap-x-8 gap-y-5 max-md:flex max-md:flex-col max-md:items-stretch max-md:gap-7 lg:grid-cols-[minmax(0,1fr)_minmax(260px,340px)]">
-        <div className="min-w-0 max-md:contents"><PickRecentForm bet={bet} teamLogos={teamLogos} /></div>
-        <PickRatingFactors factors={bet.factors} />
+      {/* Desktop: recent form | rating factors over league ranks | bookmaker prices, as on the NBA site. */}
+      <div className={`grid gap-x-6 gap-y-5 max-md:flex max-md:flex-col max-md:items-stretch max-md:gap-7 ${bet.market === "H2H" ? "lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1fr)]" : "lg:grid-cols-[260px_minmax(0,1fr)_minmax(0,1fr)]"} lg:items-start`}>
+        <div className="min-w-0 max-md:contents lg:contents"><PickRecentForm bet={bet} teamLogos={teamLogos} /></div>
+        {/* Bar charts put all four ranks on one row under the chart and rating bars; H2H keeps them under the results. */}
+        <PickRatingFactors factors={bet.factors} className={`lg:col-start-2 lg:row-start-1 lg:self-center ${bet.market === "H2H" ? "lg:row-span-2" : "lg:pr-[15px]"}`} />
+        <div className={`min-w-0 lg:col-start-3 lg:row-start-1 ${bet.market === "H2H" ? "lg:row-span-2" : ""}`}><PickPriceComparison bet={bet} /></div>
       </div>
-      <div className="mt-4"><PickPriceComparison bet={bet} /></div>
     </section>
   );
 }
@@ -4812,7 +4822,7 @@ function BestBetsHero({
               const locked = !canAccessPremium && bet.id !== weeklyFreeBet?.id;
               return (
                 <Fragment key={bet.id}>
-                <article className={`pick-card min-w-0 rounded-md border border-nrl-border border-t border-t-nrl-accent bg-[#101e3f] p-3 ${!locked && openPickId === bet.id ? "max-md:rounded-b-none max-md:border-b-0" : ""}`}>
+                <article className={`pick-card min-w-0 rounded-md border border-nrl-border border-t border-t-nrl-accent bg-[#101e3f] p-3 ${!locked && openPickId === bet.id ? "max-md:rounded-b-none max-md:border-b-0 md:border-nrl-accent" : ""}`}>
                   {locked ? (
                     <div className="flex min-h-48 flex-col items-start justify-center gap-3">
                       <BetScoreStars score={null} blurred />

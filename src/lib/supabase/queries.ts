@@ -3055,12 +3055,14 @@ function bettingOddsDateRange(rows: BettingOddsRow[]): { minDate: string; maxDat
 }
 
 async function fetchDiscreteMarketProbabilityRowsFromSupabase(
-  rows: BettingOddsRow[]
+  rows: BettingOddsRow[],
+  requestTimeoutMs?: number
 ): Promise<DiscreteMarketProbabilityRow[]> {
   const dateRange = bettingOddsDateRange(rows);
   if (!dateRange) return [];
 
-  const supabase = createServerSupabaseClient("summary");
+  // Read the model's own view: the summary.discrete_market_probabilities copy is not refreshed.
+  const supabase = createServerSupabaseClient("nrl", requestTimeoutMs);
   const fetchMarketRows = async (market: "Line" | "Margin"): Promise<DiscreteMarketProbabilityRow[]> => {
     const marketRows: DiscreteMarketProbabilityRow[] = [];
     let start = 0;
@@ -3076,7 +3078,7 @@ async function fetchDiscreteMarketProbabilityRowsFromSupabase(
         .range(start, end);
 
       if (error) {
-        throw new Error(`Supabase fetch summary.discrete_market_probabilities (${market}): ${error.message}`);
+        throw new Error(`Supabase fetch nrl.discrete_market_probabilities (${market}): ${error.message}`);
       }
 
       const pageRows = (data ?? []) as unknown as DiscreteMarketProbabilityRow[];
@@ -3674,7 +3676,14 @@ async function fetchBettingOddsSnapshotSummaryRowFromRest(): Promise<Record<stri
   return row;
 }
 
-export async function fetchBettingOddsSnapshotFromSummary(enrichmentTimeoutMs = BETTING_MODEL_ENRICHMENT_TIMEOUT_MS): Promise<BettingOddsSnapshot> {
+/**
+ * `requireModels` makes a failed H2H or Line/Margin model fetch throw instead of returning odds
+ * without model values, so the prepared-snapshot refresh keeps the previous good snapshot.
+ */
+export async function fetchBettingOddsSnapshotFromSummary(
+  enrichmentTimeoutMs = BETTING_MODEL_ENRICHMENT_TIMEOUT_MS,
+  { requireModels = false }: { requireModels?: boolean } = {}
+): Promise<BettingOddsSnapshot> {
   const row = await fetchBettingOddsSnapshotSummaryRowFromRest();
   const summaryHasMargin = Object.prototype.hasOwnProperty.call(row, "margin");
   const summaryMargin = summaryHasMargin ? mapBettingSnapshotRows(row.margin, "Margin") : [];
@@ -3690,6 +3699,7 @@ export async function fetchBettingOddsSnapshotFromSummary(enrichmentTimeoutMs = 
     generatedAt: toNullableString(row.generated_at) ?? toNullableString(row.updated_at) ?? new Date().toISOString(),
   };
   const predictionRowsPromise = fetchPredictionModelRowsFromSupabase(snapshot.h2h, enrichmentTimeoutMs).catch((error) => {
+    if (requireModels) throw error;
     console.warn("Unable to enrich summary H2H odds with prediction rows; preserving snapshot model values.", error);
     return [];
   });
@@ -3708,12 +3718,21 @@ export async function fetchBettingOddsSnapshotFromSummary(enrichmentTimeoutMs = 
     }),
     marginOverridesPromise,
   ]);
+  const discreteProbabilityRows = await fetchDiscreteMarketProbabilityRowsFromSupabase(
+    [...snapshot.line, ...margin],
+    enrichmentTimeoutMs
+  ).catch((error) => {
+    if (requireModels) throw error;
+    console.warn("Unable to fetch nrl.discrete_market_probabilities; Line and Margin models are unavailable.", error);
+    return [];
+  });
   const predictionLookup = buildPredictionLookup(predictionRows, marginOverrideRows);
   const totalPredictionLookup = buildTotalPredictionLookup(totalPredictionRows);
 
   return {
     ...snapshot,
-    margin,
+    line: enrichDiscreteMarketRows(snapshot.line, discreteProbabilityRows),
+    margin: enrichDiscreteMarketRows(margin, discreteProbabilityRows),
     h2h: snapshot.h2h.map((oddsRow) => {
       const enriched = applyPredictionModelToRow(oddsRow, predictionLookup);
       return enriched.model == null && oddsRow.model != null ? oddsRow : enriched;

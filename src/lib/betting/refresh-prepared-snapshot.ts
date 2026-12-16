@@ -24,7 +24,7 @@ export async function refreshPreparedBettingSnapshot() {
   const bucket = await client.storage.getBucket(bettingSnapshotBucket());
   if (bucket.error || !bucket.data || bucket.data.public) throw new Error("A private betting snapshot bucket is required");
   const [odds, summary, images, logos] = await Promise.all([
-    retryRead(() => fetchBettingOddsSnapshotFromSummary(10_000)), retryRead(fetchBettingPageSummaryFromSupabase),
+    retryRead(() => fetchBettingOddsSnapshotFromSummary(10_000, { requireModels: true })), retryRead(fetchBettingPageSummaryFromSupabase),
     retryRead(fetchPlayerImagesFromSupabase), retryRead(fetchTeamLogosFromSupabase),
   ]);
   if (!summary.updatedAt) throw new Error("Betting page summary is missing; retaining the previous snapshot");

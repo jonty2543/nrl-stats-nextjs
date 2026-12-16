@@ -113,28 +113,6 @@ function filterTryscorersToLineups(
   return { ...snapshot, tryscorer };
 }
 
-function lineupsMatchAnchorId(game: BettingSummaryGame): string {
-  return `lineups-match-${normalisePlayerKey(`${game.matchDate} ${game.matchKey}`).replace(/\s+/g, "-")}`;
-}
-
-function buildLineupLinksByMatchKey(games: BettingSummaryGame[]): Record<string, string> {
-  return Object.fromEntries(
-    games.map((game) => {
-      const roundParam = game.round == null ? "" : `?round=${encodeURIComponent(`Round ${game.round}`)}`;
-      return [`${game.matchDate}|${game.matchKey}`, `/matches${roundParam}#${lineupsMatchAnchorId(game)}`];
-    })
-  );
-}
-
-function buildTeamFormByMatchKey(games: BettingSummaryGame[]): Record<string, string[]> {
-  return Object.fromEntries(
-    games.flatMap((game) => [
-      [`${game.matchDate}|${game.matchKey}|${normaliseTeamKey(game.homeTeam)}`, game.homeLastFive],
-      [`${game.matchDate}|${game.matchKey}|${normaliseTeamKey(game.awayTeam)}`, game.awayLastFive],
-    ]).filter((entry): entry is [string, string[]] => entry[1].length > 0)
-  );
-}
-
 export default async function BettingPage() {
   const { userId } = await auth();
   const [prepared, canAccessPremium] = await Promise.all([
@@ -144,15 +122,13 @@ export default async function BettingPage() {
   if (!prepared) {
     return <div role="status" className="border border-nrl-border bg-nrl-panel p-5 text-sm text-nrl-muted">Betting data is temporarily unavailable. The prepared snapshot needs a successful refresh.</div>;
   }
-  const { odds: snapshot, summary: bettingSummary, playerImages, teamLogos } = prepared;
+  const { odds: snapshot, summary: bettingSummary, teamLogos } = prepared;
   const visibleSnapshot = filterTryscorersToLineups(
     snapshot,
     bettingSummary.lineupPlayersByMatch,
     bettingSummary.games
   );
   const visibleDates = new Set(bettingSnapshotDates(visibleSnapshot));
-  const visibleGames = bettingSummary.games.filter((game) => visibleDates.has(game.matchDate));
-  const visiblePlayers = new Set(visibleSnapshot.tryscorer.map((row) => normalisePlayerKey(row.result)));
 
   return (
     <>
@@ -160,15 +136,10 @@ export default async function BettingPage() {
     <BettingDashboard
       snapshot={visibleSnapshot}
       canAccessPremium={canAccessPremium}
-      playerImages={playerImages.filter((row) => visiblePlayers.has(normalisePlayerKey(row.player)))}
-      playerTeamsByName={bettingSummary.playerTeamsByName}
       teamLogos={{ ...teamLogos, ...bettingSummary.teamLogos }}
       tryscorerFormByPlayer={bettingSummary.tryscorerFormByPlayer}
-      tryscorerLastFiveVsOpponentByMatch={selectBettingMatchContext(bettingSummary.tryscorerLastFiveVsOpponentByMatch, visibleDates)}
       tryscorerKickoffsByMatch={selectBettingMatchContext(bettingSummary.tryscorerKickoffsByMatch, visibleDates)}
       lineupPlayersByMatch={selectBettingMatchContext(bettingSummary.lineupPlayersByMatch, visibleDates)}
-      lineupLinksByMatchKey={buildLineupLinksByMatchKey(visibleGames)}
-      teamFormByMatchKey={{ ...selectBettingMatchContext(bettingSummary.teamLastFiveByMatch, visibleDates), ...buildTeamFormByMatchKey(visibleGames) }}
     />
     </>
   );

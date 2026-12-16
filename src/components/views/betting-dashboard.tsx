@@ -3,11 +3,9 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth, useUser } from "@clerk/nextjs";
 import Image from "next/image";
-import Link from "next/link";
 import { BillingPageLink } from "@/components/billing/billing-page-link";
-import { PlayerImageWithFallback } from "@/components/ui/player-image-with-fallback";
 import { hasPremiumAccess } from "@/lib/access/pro-access";
-import { LockedValue, Panel, PanelHeading, DataTable } from "@/components/site/ui";
+import { LockedValue, Panel } from "@/components/site/ui";
 import {
   BET_SCORE_SUSPICIOUS_EDGE_THRESHOLD_PP,
   betRatingFactors,
@@ -17,7 +15,6 @@ import {
   earlyMarketTimingScore,
   todayIsoInBrisbane,
 } from "@/lib/betting/bet-rating";
-import type { PlayerImageRecord } from "@/lib/supabase/queries";
 import {
   BETTING_BOOKIE_COLUMNS,
   type BettingMarket,
@@ -35,15 +32,10 @@ interface BettingDashboardProps {
   canAccessPremium?: boolean;
   displayTodayIso?: string;
   showPastMarkets?: boolean;
-  playerImages?: PlayerImageRecord[];
-  playerTeamsByName?: Record<string, string>;
   teamLogos?: Record<string, string>;
   tryscorerFormByPlayer?: Record<string, TryscorerFormSummary>;
-  tryscorerLastFiveVsOpponentByMatch?: Record<string, unknown>;
   tryscorerKickoffsByMatch?: Record<string, string>;
   lineupPlayersByMatch?: Record<string, unknown>;
-  lineupLinksByMatchKey?: Record<string, string>;
-  teamFormByMatchKey?: Record<string, string[]>;
 }
 
 interface BettingPreferences {
@@ -73,15 +65,7 @@ interface OutcomeRow {
   bestBookiesComputed: BettingBookie[];
 }
 
-type TryscorerSortKey = "betRating" | "edge" | "odds";
-type TryscorerSortDirection = "best" | "worst";
 type BestBetMarketFilter = BettingMarket | "All";
-
-const TRYS_CORER_SORT_OPTIONS: { key: TryscorerSortKey; label: string }[] = [
-  { key: "betRating", label: "Bet Rating" },
-  { key: "edge", label: "Edge" },
-  { key: "odds", label: "Odds" },
-];
 
 interface TryscorerFormSummary {
   player: string;
@@ -95,22 +79,6 @@ interface TryscorerFormSummary {
   headImage?: string | null;
   bodyImage?: string | null;
   teamLogoUrl?: string | null;
-}
-
-interface TryscorerProfileSelection {
-  form: TryscorerFormSummary;
-  opponentLastFive: number[];
-  bestPrice: number | null;
-  bestBookies: BettingBookie[];
-  modelProbability: number | null;
-  match: string;
-  opponent: string | null;
-}
-
-interface TryscorerResolvedProfile {
-  form: TryscorerFormSummary | null;
-  image: string | null;
-  team: string | null;
 }
 
 interface BestBetBookiePrice {
@@ -151,14 +119,6 @@ interface BestBetCandidate {
   marketDisparityPp: number | null;
   marketEfficiencyPct: number | null;
   tags: string[];
-}
-
-interface BettingMarketJumpTarget {
-  id: number;
-  market: BettingMarket;
-  date: string;
-  match: string;
-  lineValue: number | null;
 }
 
 interface ArbitrageStake {
@@ -311,7 +271,6 @@ const MARKET_TABS: BettingMarket[] = ["Tryscorer", "H2H", "Line", "Margin", "Tot
 const MANUAL_SINGLE_MARKET_OPTIONS: TrackedBetMarket[] = ["H2H", "Line", "Margin", "Total", "Tryscorer", "MOTM", "Futures"];
 const MANUAL_MATCH_MARKET_OPTIONS: TrackedBetMarket[] = ["H2H", "Line", "Margin", "Total", "Tryscorer", "MOTM"];
 const BEST_BET_MODEL_MARKETS: BettingMarket[] = ["Tryscorer", "H2H", "Line", "Margin", "Total"];
-const DEFAULT_BETTING_MARKET: BettingMarket = "Tryscorer";
 const TOTAL_MODEL_BETA_MARKET: BettingMarket = "Total";
 const DEFAULT_MAX_EDGE = 0.08;
 const SUSPICIOUS_EDGE_WARNING_COPY =
@@ -389,14 +348,6 @@ function normaliseLookupKey(value: string | null | undefined): string {
     .replace(/['\u2018\u2019`]/g, "")
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
-}
-
-function lookupNameParts(value: string | null | undefined): { first: string; last: string } {
-  const parts = normaliseLookupKey(value).split(/\s+/).filter(Boolean);
-  return {
-    first: parts[0] ?? "",
-    last: parts.at(-1) ?? "",
-  };
 }
 
 function areLookupTokensClose(a: string, b: string): boolean {
@@ -493,26 +444,6 @@ function hasAnnouncedLineupsForGroup(group: EventGroup, lineupPlayersByMatch: Re
   ].filter(Boolean);
 
   return lookupKeys.some((key) => hasLineupPlayers(lineupPlayersByMatch[key]));
-}
-
-function teamListsAnnouncementMs(matchDate: string): number | null {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(matchDate);
-  if (!match) return null;
-
-  const year = Number(match[1]);
-  const monthIndex = Number(match[2]) - 1;
-  const dayOfMonth = Number(match[3]);
-  const date = new Date(Date.UTC(year, monthIndex, dayOfMonth));
-  if (
-    date.getUTCFullYear() !== year ||
-    date.getUTCMonth() !== monthIndex ||
-    date.getUTCDate() !== dayOfMonth
-  ) return null;
-
-  const daysSinceTuesday = (date.getUTCDay() - 2 + 7) % 7;
-  date.setUTCDate(date.getUTCDate() - daysSinceTuesday);
-  date.setUTCHours(6, 0, 0, 0); // 4:00 pm in Australia/Brisbane (UTC+10).
-  return date.getTime();
 }
 
 function kickoffSortMs(group: Pick<EventGroup, "date" | "match">, kickoffsByMatch: Record<string, string>): number {
@@ -701,49 +632,6 @@ function teamInitials(teamName: string | null | undefined): string {
     .toUpperCase() || "?";
 }
 
-function TeamLogoBadge({
-  teamName,
-  teamLogos,
-}: {
-  teamName: string | null | undefined;
-  teamLogos: Record<string, string>;
-}) {
-  const logoUrl = resolveTeamLogoUrl(teamName, teamLogos);
-  if (logoUrl) {
-    return <TeamLogoImage teamName={teamName} teamLogos={teamLogos} className="h-7 w-7 rounded-full bg-[#0e1530] p-0.5 ring-1 ring-white/10" />;
-  }
-
-  return (
-    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-nrl-panel-2 text-[9px] font-bold text-nrl-muted ring-1 ring-white/10">
-      {teamInitials(teamName)}
-    </span>
-  );
-}
-
-function TeamNameWithLogo({
-  name,
-  teamLogos,
-  className = "",
-  logoClassName = "h-5 w-5",
-}: {
-  name: string;
-  teamLogos: Record<string, string>;
-  className?: string;
-  logoClassName?: string;
-}) {
-  return (
-    <span className={`inline-flex min-w-0 items-center gap-1.5 ${className}`}>
-      <TeamLogoImage teamName={name} teamLogos={teamLogos} className={logoClassName} />
-      <span className="min-w-0">{name}</span>
-    </span>
-  );
-}
-
-function modelPriceLabel(probability: number | null): string | null {
-  if (probability == null || !Number.isFinite(probability) || probability <= 0) return null;
-  return (1 / probability).toFixed(2);
-}
-
 function shortTeamName(value: string | null): string {
   const key = normaliseTeamMatchKey(value ?? "");
   const labels: Record<string, string> = {
@@ -767,350 +655,6 @@ function shortTeamName(value: string | null): string {
     tigers: "Tigers",
   };
   return labels[key] ?? value ?? "Opponent";
-}
-
-function opponentForTryscorer(match: string, team: string | null): string | null {
-  if (!team) return null;
-  const { home, away } = parseMatch(match);
-  const teamKey = normaliseLookupKey(team);
-  if (teamKey && normaliseLookupKey(home).includes(teamKey)) return away || null;
-  if (teamKey && normaliseLookupKey(away).includes(teamKey)) return home || null;
-  if (home && away) return null;
-  return null;
-}
-
-function objectRecord(value: unknown): Record<string, unknown> {
-  return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
-}
-
-function tryNumberArray(value: unknown): number[] | null {
-  if (Array.isArray(value)) {
-    const values = value.filter((item): item is number => typeof item === "number" && Number.isFinite(item));
-    return values.length > 0 ? values : null;
-  }
-  if (!value || typeof value !== "object") return null;
-  const record = objectRecord(value);
-  for (const key of ["lastFive", "last_five", "tries", "values", "history"]) {
-    const nested = tryNumberArray(record[key]);
-    if (nested) return nested;
-  }
-  return null;
-}
-
-function lookupTryscorerVsOpponentLastFive({
-  source,
-  date,
-  match,
-  player,
-  opponent,
-}: {
-  source: Record<string, unknown>;
-  date: string;
-  match: string;
-  player: string;
-  opponent: string | null;
-}): number[] {
-  const matchKeys = [
-    `${date}|${buildMatchGroupKey(match)}`,
-    `${date}|${normaliseLookupKey(match)}`,
-    buildMatchGroupKey(match),
-    normaliseLookupKey(match),
-    match,
-  ].filter(Boolean);
-  const playerKeys = [normaliseLookupKey(player), player].filter(Boolean);
-  const opponentKeys = [shortTeamName(opponent), normaliseLookupKey(opponent), opponent ?? ""].filter(Boolean);
-
-  const readNode = (node: unknown): number[] | null => {
-    const direct = tryNumberArray(node);
-    if (direct) return direct;
-    const record = objectRecord(node);
-    for (const playerKey of playerKeys) {
-      const playerNode = record[playerKey];
-      const playerDirect = tryNumberArray(playerNode);
-      if (playerDirect) return playerDirect;
-      const playerRecord = objectRecord(playerNode);
-      for (const opponentKey of opponentKeys) {
-        const opponentDirect = tryNumberArray(playerRecord[opponentKey]);
-        if (opponentDirect) return opponentDirect;
-      }
-    }
-    return null;
-  };
-
-  for (const matchKey of matchKeys) {
-    const byMatch = readNode(source[matchKey]);
-    if (byMatch) return byMatch.slice(0, 5);
-    for (const playerKey of playerKeys) {
-      const composite = readNode(source[`${matchKey}|${playerKey}`]);
-      if (composite) return composite.slice(0, 5);
-    }
-  }
-
-  for (const playerKey of playerKeys) {
-    const playerRecord = objectRecord(source[playerKey]);
-    for (const matchKey of matchKeys) {
-      const byPlayerMatch = readNode(playerRecord[matchKey]);
-      if (byPlayerMatch) return byPlayerMatch.slice(0, 5);
-    }
-  }
-
-  return [];
-}
-
-function normalizePlayerImageUrl(value: string | null | undefined): string | null {
-  const trimmed = typeof value === "string" ? value.trim() : "";
-  if (!trimmed) return null;
-  const upgradeHttp = (source: string) => source.startsWith("http://") ? `https://${source.slice("http://".length)}` : source;
-  const encode = (source: string) => encodeURI(source).replace(/'/g, "%27");
-  const decode = (source: string) => {
-    try {
-      return decodeURIComponent(source);
-    } catch {
-      return source;
-    }
-  };
-  const marker = "/remote.axd?";
-  const markerIndex = trimmed.indexOf(marker);
-  if (markerIndex >= 0) {
-    const nested = trimmed.slice(markerIndex + marker.length).split("&preset=")[0];
-    if (nested) return encode(upgradeHttp(decode(nested)));
-  }
-  return encode(upgradeHttp(decode(trimmed)));
-}
-
-function PlayerProfileImage({
-  image,
-  name,
-  className = "h-10 w-10 p-0.5",
-  reveal = true,
-  loading = "lazy",
-  fetchPriority = "low",
-}: {
-  image?: string | null;
-  name: string;
-  className?: string;
-  reveal?: boolean;
-  loading?: "eager" | "lazy";
-  fetchPriority?: "high" | "low" | "auto";
-}) {
-  return (
-    <PlayerImageWithFallback
-      sources={[image ?? ""]}
-      alt={name}
-      className={`${className} shrink-0 rounded-full border border-white/10 bg-nrl-panel object-cover transition-opacity duration-150 ${reveal ? "opacity-100" : "opacity-0"}`}
-      loading={loading}
-      fetchPriority={fetchPriority}
-    />
-  );
-}
-
-function useBatchedImagePreload(sources: string[], timeoutMs = 900) {
-  const [preloadState, setPreloadState] = useState({ sourceKey: "", ready: false });
-  const sourceKey = sources.join("\n");
-
-  useEffect(() => {
-    const sourceList = sourceKey ? sourceKey.split("\n") : [];
-    if (sourceList.length === 0) {
-      return;
-    }
-
-    let cancelled = false;
-    const settle = () => {
-      if (!cancelled) setPreloadState({ sourceKey, ready: true });
-    };
-    const timerId = window.setTimeout(settle, timeoutMs);
-
-    Promise.all(sourceList.map((source) => new Promise<void>((resolve) => {
-      const image = new window.Image();
-      image.onload = () => resolve();
-      image.onerror = () => resolve();
-      image.src = source;
-    }))).then(settle);
-
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timerId);
-    };
-  }, [sourceKey, timeoutMs]);
-
-  return sourceKey.length === 0 || (preloadState.sourceKey === sourceKey && preloadState.ready);
-}
-
-function playerImageSeenMs(row: PlayerImageRecord): number {
-  const parsed = row.last_seen_match_date ? Date.parse(row.last_seen_match_date) : NaN;
-  return Number.isFinite(parsed) ? parsed : 0;
-}
-
-function teamMatchesHint(rowTeam: string | null | undefined, teamHint: string | null | undefined): boolean {
-  const rowKey = normaliseTeamMatchKey(rowTeam ?? "");
-  const hintKey = normaliseTeamMatchKey(teamHint ?? "");
-  return Boolean(rowKey && hintKey && rowKey === hintKey);
-}
-
-function teamIsInMatch(rowTeam: string | null | undefined, match: string): boolean {
-  const rowKey = normaliseTeamMatchKey(rowTeam ?? "");
-  if (!rowKey) return false;
-  const { home, away } = parseMatch(match);
-  return rowKey === normaliseTeamMatchKey(home) || rowKey === normaliseTeamMatchKey(away);
-}
-
-function findLatestPlayerImage(
-  playerName: string,
-  playerImages: PlayerImageRecord[],
-  teamHint: string | null = null,
-  match = ""
-): PlayerImageRecord | null {
-  const targetKey = normaliseLookupKey(playerName);
-  if (!targetKey) return null;
-  const targetParts = lookupNameParts(playerName);
-  const matchingRows = playerImages
-    .filter((row) => {
-      const rowKey = normaliseLookupKey(row.player);
-      if (!rowKey) return false;
-      if (rowKey === targetKey) return true;
-      const rowParts = lookupNameParts(row.player);
-      return Boolean(
-        rowParts.last &&
-          rowParts.last === targetParts.last &&
-          rowParts.first[0] &&
-          rowParts.first[0] === targetParts.first[0]
-      );
-    })
-    .filter((row) => row.cached_head_image || row.cached_body_image || row.head_image || row.body_image)
-    .sort((left, right) => {
-      const leftTeamMatch = teamMatchesHint(left.team, teamHint);
-      const rightTeamMatch = teamMatchesHint(right.team, teamHint);
-      if (leftTeamMatch !== rightTeamMatch) return leftTeamMatch ? -1 : 1;
-
-      const leftMatchTeam = teamIsInMatch(left.team, match);
-      const rightMatchTeam = teamIsInMatch(right.team, match);
-      if (leftMatchTeam !== rightMatchTeam) return leftMatchTeam ? -1 : 1;
-
-      const leftHasHead = Boolean(left.cached_head_image || left.head_image);
-      const rightHasHead = Boolean(right.cached_head_image || right.head_image);
-      if (leftHasHead !== rightHasHead) return leftHasHead ? -1 : 1;
-
-      return playerImageSeenMs(right) - playerImageSeenMs(left);
-    });
-
-  return matchingRows[0] ?? null;
-}
-
-function mergeTryscorerFormWithLatestImage(
-  form: TryscorerFormSummary | null,
-  playerName: string,
-  playerImages: PlayerImageRecord[],
-  teamHint: string | null,
-  match: string
-): TryscorerFormSummary | null {
-  if (!form) return null;
-  const latestImage = findLatestPlayerImage(form.player || playerName, playerImages, teamHint ?? form.team ?? null, match);
-  if (!latestImage) return form;
-  return {
-    ...form,
-    headImage: latestImage.cached_head_image ?? latestImage.head_image ?? null,
-    bodyImage: latestImage.cached_body_image ?? latestImage.body_image ?? null,
-    team: form.team ?? latestImage.team ?? null,
-    position: form.position ?? latestImage.position ?? null,
-  };
-}
-
-function findTryscorerForm(
-  playerName: string,
-  tryscorerFormByPlayer: Record<string, TryscorerFormSummary>
-): TryscorerFormSummary | null {
-  const key = normaliseLookupKey(playerName);
-  const exact = tryscorerFormByPlayer[key];
-  if (exact) return exact;
-
-  const target = lookupNameParts(playerName);
-  if (!target.first || !target.last) return null;
-
-  return Object.entries(tryscorerFormByPlayer).find(([candidateKey, form]) => {
-    const candidate = lookupNameParts(form.player || candidateKey);
-    if (!candidate.first || !candidate.last) return false;
-    if (candidate.last === target.last && candidate.first[0] === target.first[0]) return true;
-    return candidate.first === target.first && areLookupTokensClose(candidate.last, target.last);
-  })?.[1] ?? null;
-}
-
-function resolveTryscorerProfile({
-  playerName,
-  match,
-  tryscorerFormByPlayer,
-  playerTeamsByName,
-  playerImages,
-}: {
-  playerName: string;
-  match: string;
-  tryscorerFormByPlayer: Record<string, TryscorerFormSummary>;
-  playerTeamsByName: Map<string, string>;
-  playerImages: PlayerImageRecord[];
-}): TryscorerResolvedProfile {
-  const key = normaliseLookupKey(playerName);
-  const form = findTryscorerForm(playerName, tryscorerFormByPlayer);
-  const teamHint = form?.team ?? playerTeamsByName.get(key) ?? null;
-  const imageRow = findLatestPlayerImage(form?.player || playerName, playerImages, teamHint, match);
-  const mergedForm = mergeTryscorerFormWithLatestImage(form, playerName, playerImages, teamHint, match);
-  const image =
-    imageRow?.cached_head_image ??
-    imageRow?.cached_body_image ??
-    imageRow?.head_image ??
-    imageRow?.body_image ??
-    mergedForm?.headImage ??
-    mergedForm?.bodyImage ??
-    null;
-
-  return {
-    form: mergedForm,
-    image,
-    team: mergedForm?.team ?? teamHint ?? imageRow?.team ?? null,
-  };
-}
-
-function TryFormDots({ values }: { values: number[] }) {
-  if (values.length === 0) return null;
-  const displayValues = [...values].reverse();
-  return (
-    <div className="flex items-center gap-1">
-      {displayValues.map((tries, index) => {
-        const isMostRecent = index === displayValues.length - 1;
-        return (
-          <span
-            key={`${index}-${tries}`}
-            className={`grid h-5 w-5 place-items-center rounded-full border text-[9px] font-black ${
-              tries > 0
-                ? isMostRecent
-                  ? "border-emerald-300/85 bg-emerald-400/28 text-emerald-200 shadow-[0_0_12px_rgba(52,211,153,0.18)]"
-                  : "border-emerald-300/40 bg-emerald-400/15 text-emerald-200"
-                : isMostRecent
-                  ? "border-red-300/85 bg-red-400/24 text-red-200 shadow-[0_0_12px_rgba(248,113,113,0.18)]"
-                  : "border-red-300/45 bg-red-400/12 text-red-200"
-            }`}
-            title={`${isMostRecent ? "Most recent: " : ""}${tries > 0 ? `${tries} ${tries === 1 ? "try" : "tries"}` : "No try"}`}
-          >
-            {tries}
-          </span>
-        );
-      })}
-    </div>
-  );
-}
-
-function TryOpponentForm({ opponent, values }: { opponent: string | null; values: number[] }) {
-  if (!opponent) return null;
-  return (
-    <div>
-      <div className="mb-1 text-[9px] font-black uppercase tracking-[0.12em] text-nrl-muted">Vs {shortTeamName(opponent)}</div>
-      {values.length > 0 ? (
-        <TryFormDots values={values} />
-      ) : (
-        <span className="inline-flex h-5 items-center rounded-full border border-white/10 bg-white/[0.04] px-2 text-[9px] font-black uppercase tracking-[0.08em] text-nrl-muted">
-          Unavailable
-        </span>
-      )}
-    </div>
-  );
 }
 
 function BetRatingExplainerDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -1159,89 +703,6 @@ function BetRatingExplainerDialog({ open, onClose }: { open: boolean; onClose: (
               <div className="font-bold text-emerald-300">4. Edge drop-off</div>
               <p className="mt-1">If edge becomes too high, it is likely a sign the model is missing information already processed by the market. The edge becomes less trustworthy, so the bet rating starts to diminish above 8 percentage points.</p>
             </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function TryscorerProfileDialog({ selection, onClose }: { selection: TryscorerProfileSelection | null; onClose: () => void }) {
-  if (!selection) return null;
-  const { form, opponentLastFive, bestPrice, bestBookies, modelProbability, match, opponent } = selection;
-  const image = form.headImage ?? form.bodyImage ?? null;
-  const l5Scored = form.lastFive.filter((tries) => tries > 0).length;
-  const l5Tries = form.lastFive.reduce((total, tries) => total + tries, 0);
-  const modelPrice = modelPriceLabel(modelProbability);
-  const modelPriceValue = modelPrice == null ? null : Number(modelPrice);
-  const modelPriceClass =
-    modelPriceValue == null || bestPrice == null
-      ? "text-nrl-muted"
-      : modelPriceValue > bestPrice
-        ? "text-red-300/80"
-        : "text-emerald-300/85";
-  const opponentLabel = shortTeamName(opponent);
-
-  return (
-    <div className="fixed inset-0 z-[140] grid place-items-center bg-black/75 p-4" role="dialog" aria-modal="true" onClick={onClose}>
-      <div className="w-full max-w-lg overflow-hidden rounded-lg border border-blue-300/20 bg-[#071024] shadow-2xl" onClick={(event) => event.stopPropagation()}>
-        <div className="flex items-start justify-between gap-3 border-b border-blue-300/15 bg-[#0b1630] px-4 py-3">
-          <div className="flex min-w-0 items-center gap-3">
-            <PlayerProfileImage image={image} name={form.player} className="h-14 w-14" />
-            <div className="min-w-0">
-              <div className="truncate text-base font-bold text-nrl-text">{form.player}</div>
-              <div className="mt-0.5 text-xs text-nrl-muted">{[form.team, form.position].filter(Boolean).join(" · ") || match}</div>
-            </div>
-          </div>
-          <button type="button" onClick={onClose} className="grid h-8 w-8 shrink-0 place-items-center rounded-md border border-white/10 bg-white/5 text-lg font-bold leading-none text-nrl-muted transition-colors hover:text-nrl-text" aria-label="Close try form">
-            ×
-          </button>
-        </div>
-
-        <div className="space-y-4 p-4">
-          <div className="grid grid-cols-4 gap-4 border-b border-blue-300/10 pb-4">
-            <div>
-              <div className="text-[9px] font-black uppercase tracking-[0.14em] text-nrl-muted">Last 5</div>
-              <div className="mt-1 text-xl font-black text-emerald-300">{l5Tries}</div>
-              <div className="text-[10px] font-semibold text-nrl-muted">{l5Scored}/{form.lastFive.length} games</div>
-            </div>
-            <div>
-              <div className="text-[9px] font-black uppercase tracking-[0.14em] text-nrl-muted">Season</div>
-              <div className="mt-1 text-xl font-black text-nrl-text">{form.tries2026 ?? "-"}</div>
-              <div className="text-[10px] font-semibold text-nrl-muted">{form.gamesPlayed ?? "-"} games</div>
-            </div>
-            <div>
-              <div className="text-[9px] font-black uppercase tracking-[0.14em] text-nrl-muted">Best</div>
-              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xl font-black text-nrl-text">
-                <span>{formatPrice(bestPrice)}</span>
-                {bestBookies[0] ? <BookieLogo bookie={bestBookies[0]} compact /> : null}
-              </div>
-              <div className="text-[10px] font-semibold text-nrl-muted">anytime</div>
-            </div>
-            <div>
-              <div className="text-[9px] font-black uppercase tracking-[0.14em] text-nrl-muted">Model</div>
-              <div className={`mt-1 text-xl font-black ${modelPriceClass}`}>{modelPrice ?? "-"}</div>
-              <div className="text-[10px] font-semibold text-nrl-muted">anytime</div>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <div className="mb-2 text-[10px] font-black uppercase tracking-[0.14em] text-nrl-muted">Recent tries</div>
-              <TryFormDots values={form.lastFive} />
-            </div>
-            {opponent && opponentLastFive.length > 0 ? (
-              <div>
-                <div className="mb-2 text-[10px] font-black uppercase tracking-[0.14em] text-nrl-muted">Vs {opponentLabel}</div>
-                <TryFormDots values={opponentLastFive} />
-              </div>
-            ) : null}
-          </div>
-
-          <div className="flex flex-wrap gap-2 text-[11px] font-bold uppercase tracking-[0.08em]">
-            {form.position ? <span className="rounded-md border border-blue-300/20 bg-white/[0.03] px-2 py-1 text-nrl-muted">Starts: {form.position}</span> : null}
-            {form.gamesPlayed != null ? <span className="rounded-md border border-blue-300/20 bg-white/[0.03] px-2 py-1 text-nrl-muted">Games: {form.gamesPlayed}</span> : null}
-            <span className="rounded-md border border-blue-300/20 bg-white/[0.03] px-2 py-1 text-nrl-muted">Avg tries: {form.average.toFixed(2)}</span>
           </div>
         </div>
       </div>
@@ -1580,59 +1041,6 @@ function BetScoreStars({
           </span>
         );
       })}
-    </span>
-  );
-}
-
-function lookupTeamLastFiveForm({
-  formByMatchKey,
-  date,
-  match,
-  selection,
-}: {
-  formByMatchKey: Record<string, string[]>;
-  date: string;
-  match: string;
-  selection: string;
-}): string[] {
-  const teamKey = normaliseTeamMatchKey(stripSelectionLineSuffix(selection));
-  if (!teamKey) return [];
-  const matchKey = buildMatchGroupKey(match);
-  const exact = formByMatchKey[`${date}|${matchKey}|${teamKey}`];
-  if (exact) return exact;
-  return Object.entries(formByMatchKey).find(([key]) => key.endsWith(`|${matchKey}|${teamKey}`))?.[1] ?? [];
-}
-
-function TeamLastFivePills({ values }: { values: string[] }) {
-  return (
-    <span className="inline-flex items-center gap-1 whitespace-nowrap text-[10px] font-black uppercase tracking-[0.08em] text-nrl-muted">
-      L5:
-      <span className="inline-flex items-center gap-1">
-        {values.length === 0 ? (
-          <span className="rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[8px] font-black uppercase tracking-[0.08em] text-nrl-muted">
-            unavailable
-          </span>
-        ) : values.slice(0, 5).map((value, index) => {
-          const isWin = value === "W";
-          const isLoss = value === "L";
-          const stateClass = isWin
-            ? "bg-emerald-400 text-emerald-950"
-            : isLoss
-              ? "bg-red-400 text-red-950"
-              : "bg-white/15 text-nrl-text";
-          return (
-            <span
-              key={`${value}-${index}`}
-              className={`grid h-4 w-4 place-items-center rounded-full text-[8px] font-black leading-none ${stateClass} ${
-                index === 0 ? "ring-2 ring-white/45 ring-offset-1 ring-offset-[#141c37]" : "opacity-75"
-              }`}
-              title={`${index === 0 ? "Most recent: " : ""}${value}`}
-            >
-              {value}
-            </span>
-          );
-        })}
-      </span>
     </span>
   );
 }
@@ -2380,15 +1788,10 @@ export function BettingDashboard({
   canAccessPremium = false,
   displayTodayIso,
   showPastMarkets = false,
-  playerImages = [],
-  playerTeamsByName: playerTeamsByNameProp = {},
   teamLogos = {},
   tryscorerFormByPlayer = {},
-  tryscorerLastFiveVsOpponentByMatch = {},
   tryscorerKickoffsByMatch = {},
   lineupPlayersByMatch = {},
-  lineupLinksByMatchKey = {},
-  teamFormByMatchKey = {},
 }: BettingDashboardProps) {
   const { isLoaded: authLoaded, userId: authenticatedUserId } = useAuth();
   const isLoaded = preview || authLoaded;
@@ -2402,9 +1805,6 @@ export function BettingDashboard({
   const [targetProfitPct, setTargetProfitPct] = useState(2);
   const [kellyScale, setKellyScale] = useState(0.5);
   const [maxEdge, setMaxEdge] = useState(DEFAULT_MAX_EDGE);
-  const [selectedMarket, setSelectedMarket] = useState<BettingMarket>(DEFAULT_BETTING_MARKET);
-  const [stakeOverrides, setStakeOverrides] = useState<Record<string, number>>({});
-  const [oddsOverrides, setOddsOverrides] = useState<Record<string, number>>({});
   const [trackerOpen, setTrackerOpen] = useState(false);
   const [trackerShowAll, setTrackerShowAll] = useState(false);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
@@ -2441,29 +1841,12 @@ export function BettingDashboard({
   const [bookieSlipExpandedMarkets, setBookieSlipExpandedMarkets] = useState<Partial<Record<BettingMarket, boolean>>>({});
   const [bookieSlipExpandedMatches, setBookieSlipExpandedMatches] = useState<Record<string, boolean>>({});
   const [preferencesHydrated, setPreferencesHydrated] = useState(false);
-  const [marketJumpTarget, setMarketJumpTarget] = useState<BettingMarketJumpTarget | null>(null);
-  const [bettingView, setBettingView] = useState<BettingView>("props");
-  const [selectedMatchKey, setSelectedMatchKey] = useState<string | null>(null);
-  const hasAutoSelectedMarketRef = useRef(false);
   const [teamListStatusNowMs, setTeamListStatusNowMs] = useState(() => Date.now());
   const [betRatingExplainerOpen, setBetRatingExplainerOpen] = useState(false);
   useEffect(() => {
     const intervalId = window.setInterval(() => setTeamListStatusNowMs(Date.now()), 60_000);
     return () => window.clearInterval(intervalId);
   }, []);
-  const playerTeamsByName = useMemo(() => {
-    const out = new Map<string, string>();
-    for (const [key, team] of Object.entries(playerTeamsByNameProp)) {
-      const normalisedKey = normaliseLookupKey(key);
-      if (normalisedKey && team) out.set(normalisedKey, team);
-    }
-    for (const row of playerImages) {
-      const key = normaliseLookupKey(row.player);
-      if (!key || !row.team || out.has(key)) continue;
-      out.set(key, row.team);
-    }
-    return out;
-  }, [playerImages, playerTeamsByNameProp]);
   const resolveTryscorerResult = useMemo(() => {
     const entries = Object.entries(tryscorerFormByPlayer);
     return (result: string, market: BettingMarket) => {
@@ -2497,22 +1880,6 @@ export function BettingDashboard({
     () => buildEventGroups(snapshot.tryscorer, resolveTryscorerResult),
     [resolveTryscorerResult, snapshot.tryscorer]
   );
-  const selectedMarketGroups = selectedMarket === "H2H"
-    ? h2hGroups
-    : selectedMarket === "Line"
-      ? lineGroups
-      : selectedMarket === "Margin"
-        ? marginGroups
-      : selectedMarket === "Total"
-        ? totalGroups
-        : tryscorerGroups;
-  const hasTeamListsInModel = selectedMarketGroups.some((group) =>
-    hasAnnouncedLineupsForGroup(group, lineupPlayersByMatch)
-  );
-  const teamListsAnnouncementPassed = selectedMarketGroups.some((group) => {
-    const announcementMs = teamListsAnnouncementMs(group.date);
-    return announcementMs != null && teamListStatusNowMs >= announcementMs;
-  });
   const bestBets = useMemo(
     () => buildBestBets({
       groups: [...h2hGroups, ...lineGroups, ...marginGroups, ...totalGroups, ...tryscorerGroups],
@@ -2549,7 +1916,6 @@ export function BettingDashboard({
     }
     return [...byKey.values()].sort((a, b) => compareGroupsByKickoff(a, b, tryscorerKickoffsByMatch));
   }, [h2hGroups, lineGroups, marginGroups, showPastMarkets, todayIso, totalGroups, tryscorerGroups, tryscorerKickoffsByMatch]);
-  const activeMatch = bettingMatches.find((option) => option.key === selectedMatchKey) ?? bettingMatches[0] ?? null;
   const marketGroupsByMarket = useMemo<Record<BettingMarket, EventGroup[]>>(() => ({
     H2H: h2hGroups,
     Line: lineGroups,
@@ -2561,17 +1927,6 @@ export function BettingDashboard({
     () => orderMarketsByAvailability(MARKET_TABS, marketGroupsByMarket),
     [marketGroupsByMarket]
   );
-  // Matches view: only offer markets priced for the chosen match, falling back to the first one.
-  const activeMatchMarkets = activeMatch
-    ? orderedMarkets.filter((option) => marketGroupsByMarket[option].some((group) =>
-        bettingMatchKey(group.date, group.match) === activeMatch.key &&
-        group.outcomes.some((row) => row.bestPriceComputed != null)
-      ))
-    : [];
-  const activeMatchMarket = activeMatchMarkets.includes(selectedMarket) ? selectedMarket : activeMatchMarkets[0] ?? selectedMarket;
-  const activeMatchMarketGroups = activeMatch
-    ? marketGroupsByMarket[activeMatchMarket].filter((group) => bettingMatchKey(group.date, group.match) === activeMatch.key)
-    : [];
   const arbitrageBets = useMemo(
     () => buildArbitrageBets({
       groups: h2hGroups,
@@ -2581,67 +1936,10 @@ export function BettingDashboard({
     [bankroll, h2hGroups, todayIso]
   );
 
-  const handleMarketChange = (value: string) => {
-    if (value === "H2H" || value === "Line" || value === "Margin" || value === "Total" || value === "Tryscorer") {
-      if (window.location.hash.startsWith("#betting-game-")) {
-        window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
-      }
-      setSelectedMarket(value);
-    }
+  // Pick cards that open "their market" now take the reader to the All Markets table.
+  const handleBestBetMarketOpen = () => {
+    document.getElementById("betting-all-markets")?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
-
-  const handleBestBetMarketOpen = (bet: BestBetCandidate) => {
-    setBettingView("matches");
-    setSelectedMatchKey(bettingMatchKey(bet.date, bet.match));
-    setSelectedMarket(bet.market);
-    setMarketJumpTarget({
-      id: Date.now(),
-      market: bet.market,
-      date: bet.date,
-      match: bet.match,
-      lineValue: bet.lineValue,
-    });
-  };
-
-  useEffect(() => {
-    let autoSelectTimeoutId: number | null = null;
-    const firstAvailableMarket = orderedMarkets.find((market) =>
-      hasMarketOdds(marketGroupsByMarket[market])
-    );
-    if (
-      !hasAutoSelectedMarketRef.current &&
-      firstAvailableMarket &&
-      firstAvailableMarket !== selectedMarket &&
-      !hasMarketOdds(marketGroupsByMarket[selectedMarket])
-    ) {
-      hasAutoSelectedMarketRef.current = true;
-      autoSelectTimeoutId = window.setTimeout(() => setSelectedMarket(firstAvailableMarket), 0);
-    }
-
-    const scrollToGameHash = () => {
-      const hash = window.location.hash.replace(/^#/, "");
-      if (!hash.startsWith("betting-game-")) return;
-
-      const hashMarket = MARKET_TABS.find((market) =>
-        hash.endsWith(`-${normaliseLookupKey(market).replace(/\s+/g, "-")}`)
-      );
-      if (hashMarket && hashMarket !== selectedMarket) {
-        setSelectedMarket(hashMarket);
-        return;
-      }
-
-      window.requestAnimationFrame(() => {
-        document.getElementById(hash)?.scrollIntoView({ behavior: "auto", block: "start" });
-      });
-    };
-
-    scrollToGameHash();
-    window.addEventListener("hashchange", scrollToGameHash);
-    return () => {
-      if (autoSelectTimeoutId != null) window.clearTimeout(autoSelectTimeoutId);
-      window.removeEventListener("hashchange", scrollToGameHash);
-    };
-  }, [marketGroupsByMarket, orderedMarkets, selectedMarket, selectedMarketGroups]);
 
   const handleStakingModeChange = (mode: StakingMode) => {
     if (!hasPremiumBettingAccess && mode === "kelly") {
@@ -2872,20 +2170,6 @@ export function BettingDashboard({
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [betAddedMessage]);
-
-  const handleStakeOverride = (key: string, value: number) => {
-    setStakeOverrides((prev) => ({
-      ...prev,
-      [key]: Math.max(0, value),
-    }));
-  };
-
-  const handleOddsOverride = (key: string, value: number) => {
-    setOddsOverrides((prev) => ({
-      ...prev,
-      [key]: Math.max(0, value),
-    }));
-  };
 
   const parsedManualLegs = useMemo(() => parseManualLegs(manualLegs), [manualLegs]);
   const manualMultiOdds = useMemo(() => combinedMultiOdds(parsedManualLegs), [parsedManualLegs]);
@@ -4666,105 +3950,18 @@ export function BettingDashboard({
       ) : null}
 
       <div
+        id="betting-all-markets"
         className={`scroll-mt-24 space-y-7 rounded-xl ${bookieSlipOpen || betAddedMessage ? "hidden" : ""}`}
       >
-        <h2 className="sr-only">Markets</h2>
-        <UnderlineTabs
-          label="Betting view"
-          size="lg"
-          value={bettingView}
-          onChange={setBettingView}
-          options={[{ value: "props", label: "All Markets" }, { value: "matches", label: "Matches" }]}
+        <h2 className="text-[16px] font-bold tracking-tight text-nrl-text">All Markets</h2>
+        <AllPropsView
+          candidates={allPropCandidates}
+          matches={bettingMatches}
+          orderedMarkets={orderedMarkets}
+          teamLogos={teamLogos}
+          kickoffsByMatch={tryscorerKickoffsByMatch}
+          canAccessPremium={hasPremiumBettingAccess}
         />
-        {bettingView === "props" ? (
-          <AllPropsView
-            candidates={allPropCandidates}
-            matches={bettingMatches}
-            orderedMarkets={orderedMarkets}
-            teamLogos={teamLogos}
-            kickoffsByMatch={tryscorerKickoffsByMatch}
-            canAccessPremium={hasPremiumBettingAccess}
-            onOpenMarket={handleBestBetMarketOpen}
-          />
-        ) : null}
-        {bettingView === "matches" && activeMatch ? (
-          <MatchChipsRail matches={bettingMatches} selectedKey={activeMatch.key} teamLogos={teamLogos} onSelect={setSelectedMatchKey} />
-        ) : null}
-        {bettingView === "matches" && !activeMatch ? <p className="text-sm text-nrl-muted">No upcoming matches with odds.</p> : null}
-        {bettingView === "matches" && activeMatch ? (
-        <MatchHeaderCard match={activeMatch}>
-        <div className="border-y border-nrl-border/60 bg-[#0d1936] px-4 sm:px-6">
-          <UnderlineTabs
-            label="Market"
-            value={activeMatchMarket}
-            onChange={handleMarketChange}
-            options={activeMatchMarkets.map((option) => ({
-              value: option,
-              label: option === "Total" ? <span className="inline-flex items-center gap-1.5">Total <TotalModelBetaBadge /></span> : option,
-            }))}
-          />
-        </div>
-        <div className="space-y-4 p-3 sm:p-4">
-        {activeMatchMarketGroups.length > 0 ? (
-          <div className="flex flex-nowrap items-center gap-2 overflow-x-auto [scrollbar-width:thin]">
-            {hasTeamListsInModel ? (
-              <div className="w-fit shrink-0 whitespace-nowrap border border-emerald-400/50 px-3 py-2 text-xs text-emerald-200">
-                Team lists processed by model.
-              </div>
-            ) : teamListsAnnouncementPassed ? (
-              <div className="shrink-0 whitespace-nowrap border border-orange-400/50 px-3 py-2 text-xs text-orange-200">
-                Team list info will be processed by the model shortly.
-              </div>
-            ) : (
-              <div className="shrink-0 whitespace-nowrap border border-nrl-border px-3 py-2 text-xs text-nrl-muted">
-                Note: edge and ratings are more accurate once team lists have been announced.
-              </div>
-            )}
-            <div className="shrink-0 whitespace-nowrap border border-blue-300/50 px-3 py-2 text-xs text-blue-200">
-              Sportsbet odds currently unavailable, we are looking into a fix
-            </div>
-            <button
-              type="button"
-              onClick={() => setBetRatingExplainerOpen(true)}
-              className="shrink-0 cursor-pointer whitespace-nowrap border border-blue-300/50 px-3 py-2 text-xs text-blue-200 transition-colors hover:border-blue-300/80 hover:text-blue-100"
-            >
-              Bet rating explained
-            </button>
-          </div>
-        ) : null}
-        <section className="min-w-0">
-          <MarketSection
-            groups={activeMatchMarketGroups}
-            canAccessPremium={hasPremiumBettingAccess}
-            bankroll={bankroll}
-            stakingMode={stakingMode}
-            percentageStakePct={percentageStakePct}
-            targetProfitPct={targetProfitPct}
-            kellyScale={kellyScale}
-            maxEdge={maxEdge}
-            stakeOverrides={stakeOverrides}
-            oddsOverrides={oddsOverrides}
-            playerTeamsByName={playerTeamsByName}
-            playerImages={playerImages}
-            teamLogos={teamLogos}
-            tryscorerFormByPlayer={tryscorerFormByPlayer}
-            tryscorerLastFiveVsOpponentByMatch={tryscorerLastFiveVsOpponentByMatch}
-            tryscorerKickoffsByMatch={tryscorerKickoffsByMatch}
-            lineupPlayersByMatch={lineupPlayersByMatch}
-            lineupLinksByMatchKey={lineupLinksByMatchKey}
-            teamFormByMatchKey={teamFormByMatchKey}
-            market={activeMatchMarket}
-            todayIso={todayIso}
-            jumpTarget={marketJumpTarget}
-            showPastMarkets={showPastMarkets}
-            onStakeOverride={handleStakeOverride}
-            onOddsOverride={handleOddsOverride}
-            onOpenBetComposer={openBookieBetComposer}
-          />
-        </section>
-        </div>
-        </MatchHeaderCard>
-        ) : null}
         <BetRatingExplainerDialog open={betRatingExplainerOpen} onClose={() => setBetRatingExplainerOpen(false)} />
       </div>
 
@@ -4797,8 +3994,6 @@ function teamCode(teamName: string): string {
   return NRL_TEAM_CODES[normaliseTeamMatchKey(teamName)] ?? teamInitials(teamName);
 }
 
-type BettingView = "props" | "matches";
-
 interface BettingMatchOption {
   key: string;
   date: string;
@@ -4808,14 +4003,6 @@ interface BettingMatchOption {
 
 function bettingMatchKey(date: string, match: string): string {
   return `${date}|${buildMatchGroupKey(match)}`;
-}
-
-function formatKickoffLabel(date: string, kickoff: string | null): string {
-  const parsed = kickoff ? new Date(kickoff) : null;
-  if (!parsed || Number.isNaN(parsed.getTime())) return formatDateLabel(date);
-  const day = parsed.toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short" });
-  const time = parsed.toLocaleTimeString("en-AU", { hour: "numeric", minute: "2-digit", timeZoneName: "short" });
-  return `${day} · ${time}`;
 }
 
 function UnderlineTabs<T extends string>({
@@ -4856,20 +4043,6 @@ function UnderlineTabs<T extends string>({
   );
 }
 
-function MatchCodes({ match, teamLogos, logos = true, className = "" }: { match: string; teamLogos: Record<string, string>; logos?: boolean; className?: string }) {
-  const { home, away } = parseMatch(match);
-  if (!away) return <span className={className}>{match}</span>;
-  return (
-    <span className={`inline-flex items-center gap-[5px] whitespace-nowrap ${className}`} title={match}>
-      {logos ? <TeamLogoImage teamName={home} teamLogos={teamLogos} className="size-4" /> : null}
-      <span>{teamCode(home)}</span>
-      <span className="text-[0.8em] font-medium text-nrl-muted">vs</span>
-      <span>{teamCode(away)}</span>
-      {logos ? <TeamLogoImage teamName={away} teamLogos={teamLogos} className="size-4" /> : null}
-    </span>
-  );
-}
-
 const MARGIN_BAND_PATTERN = /\b(1\s*[-–]\s*12|13\s*\+)\s*$/i;
 
 /** Line and Margin rows name just the team; the handicap or margin band moves to the Market column. */
@@ -4891,7 +4064,7 @@ function MatchLogos({ match, teamLogos }: { match: string; teamLogos: Record<str
   const { home, away } = parseMatch(match);
   if (!away) return <span>{match}</span>;
   const side = (team: string) => resolveTeamLogoUrl(team, teamLogos)
-    ? <TeamLogoImage teamName={team} teamLogos={teamLogos} className="size-[18px]" />
+    ? <TeamLogoImage teamName={team} teamLogos={teamLogos} className="size-[18px] md:size-[22px]" />
     : <span>{teamCode(team)}</span>;
   return (
     <span className="inline-flex items-center gap-1.5 whitespace-nowrap" title={match} aria-label={match}>
@@ -4919,7 +4092,6 @@ function AllPropsView({
   teamLogos,
   kickoffsByMatch,
   canAccessPremium,
-  onOpenMarket,
 }: {
   candidates: BestBetCandidate[];
   matches: BettingMatchOption[];
@@ -4927,7 +4099,6 @@ function AllPropsView({
   teamLogos: Record<string, string>;
   kickoffsByMatch: Record<string, string>;
   canAccessPremium: boolean;
-  onOpenMarket: (bet: BestBetCandidate) => void;
 }) {
   const [selectedMarket, setMarket] = useState<BettingMarket | null>(null);
   const market = selectedMarket ?? orderedMarkets[0] ?? "H2H";
@@ -5013,7 +4184,7 @@ function AllPropsView({
         <div className="@container overflow-x-auto [scrollbar-width:thin]">
           <table className="w-full border-collapse whitespace-nowrap text-right tabular-nums">
             <caption className="sr-only">All props, {rows.length} selections</caption>
-            <thead className="bg-[#141f47] font-mono text-[9px] font-medium text-nrl-muted">
+            <thead className="bg-[#141f47] font-mono text-[9px] font-medium text-nrl-muted md:text-[11px]">
               <tr>
                 {columns.map((column, index) => {
                   const active = sort.key === column.key;
@@ -5030,7 +4201,7 @@ function AllPropsView({
                         className={`inline-flex cursor-pointer items-center gap-1 ${active ? "text-nrl-accent" : ""}`}
                       >
                         {column.label}
-                        <span aria-hidden="true" className={`text-[7px] ${active ? "" : "opacity-50"}`}>{active ? (sort.descending ? "▼" : "▲") : "↕"}</span>
+                        <span aria-hidden="true" className={`text-[7px] md:text-[9px] ${active ? "" : "opacity-50"}`}>{active ? (sort.descending ? "▼" : "▲") : "↕"}</span>
                       </button>
                     </th>
                   );
@@ -5046,8 +4217,8 @@ function AllPropsView({
                 const detailsId = `all-props-details-${bet.id}`;
                 return (
                   <Fragment key={bet.id}>
-                    <tr className={`group h-[48px] border-b border-white/[0.07] font-mono text-[10px] font-medium text-nrl-text hover:bg-[#1a2b55] ${open ? "bg-[#1a2b55]" : ""}`}>
-                      <th scope="row" className={`sticky left-0 z-[1] min-w-[150px] px-2 py-[7px] pl-4 text-left font-sans text-[10px] font-semibold group-hover:bg-[#1a2b55] ${open ? "bg-[#1a2b55]" : "bg-[#101e3f]"}`}>
+                    <tr className={`group h-[48px] border-b border-white/[0.07] font-mono text-[10px] font-medium text-nrl-text hover:bg-[#1a2b55] md:text-[12px] ${open ? "bg-[#1a2b55]" : ""}`}>
+                      <th scope="row" className={`sticky left-0 z-[1] min-w-[150px] px-2 py-[7px] pl-4 text-left font-sans text-[10px] font-semibold group-hover:bg-[#1a2b55] md:text-[12px] ${open ? "bg-[#1a2b55]" : "bg-[#101e3f]"}`}>
                         <button
                           type="button"
                           disabled={!canAccessPremium}
@@ -5058,18 +4229,18 @@ function AllPropsView({
                         >
                           <span aria-hidden="true" className={`inline-flex h-6 w-[22px] items-center justify-center text-[11px] text-nrl-accent ${canAccessPremium ? "" : "opacity-0"}`}>{open ? "▾" : "▸"}</span>
                           <span className="inline-flex items-center gap-[5px]">
-                            {bet.market !== "Total" ? <BettingTeamLogos selection={bet.selection} match={bet.match} market={bet.market} teamLogos={teamLogos} className="size-4" /> : null}
+                            {bet.market !== "Total" ? <BettingTeamLogos selection={bet.selection} match={bet.match} market={bet.market} teamLogos={teamLogos} className="size-4 md:size-5" /> : null}
                             <span className="whitespace-nowrap">{allMarketsSelectionLabel(bet)}</span>
                           </span>
                         </button>
                       </th>
-                      <td className="px-2 py-[7px] text-left font-sans text-[10px] font-semibold"><MatchLogos match={bet.match} teamLogos={teamLogos} /></td>
+                      <td className="px-2 py-[7px] text-left font-sans text-[10px] font-semibold md:text-[12px]"><MatchLogos match={bet.match} teamLogos={teamLogos} /></td>
                       <td className="px-2 py-[7px] text-left uppercase">{allMarketsMarketLabel(bet)}</td>
-                      <td className="px-2 py-[7px]"><BetScoreStars score={bet.score} blurred={!canAccessPremium} className="text-[10px]" /></td>
+                      <td className="px-2 py-[7px]"><BetScoreStars score={bet.score} blurred={!canAccessPremium} className="text-[10px] md:text-[13px]" /></td>
                       <td className="px-2 py-[7px]">
                         <span className="inline-flex items-center justify-end gap-1.5">
                           ${formatPrice(bet.odds)}
-                          <Image src={BOOKIE_LOGO_PATHS[bet.bestBookie]} alt={bet.bestBookie} title={bet.bestBookie} width={16} height={16} className="size-4 shrink-0 rounded-[3px] object-contain" />
+                          <Image src={BOOKIE_LOGO_PATHS[bet.bestBookie]} alt={bet.bestBookie} title={bet.bestBookie} width={20} height={20} className="size-4 shrink-0 rounded-[3px] object-contain md:size-5" />
                         </span>
                       </td>
                       <td className="px-2 py-[7px]">{canAccessPremium ? `${(bet.modelProbability * 100).toFixed(1)}%` : <PremiumValueMask />}</td>
@@ -5080,7 +4251,7 @@ function AllPropsView({
                         <td colSpan={columns.length} className="border-b border-white/[0.07] p-0 text-left font-sans">
                           {/* Pinned to the scroll viewport so the panel never scrolls sideways with the table. */}
                           <div className="sticky left-0 w-[100cqw]">
-                            <BestBetDetails id={detailsId} bet={bet} teamLogos={teamLogos} onOpenMarket={onOpenMarket} embedded />
+                            <BestBetDetails id={detailsId} bet={bet} teamLogos={teamLogos} embedded />
                           </div>
                         </td>
                       </tr>
@@ -5097,56 +4268,6 @@ function AllPropsView({
           </button>
         ) : null}
       </div>
-    </div>
-  );
-}
-
-function MatchChipsRail({
-  matches,
-  selectedKey,
-  teamLogos,
-  onSelect,
-}: {
-  matches: BettingMatchOption[];
-  selectedKey: string | null;
-  teamLogos: Record<string, string>;
-  onSelect: (key: string) => void;
-}) {
-  return (
-    <div role="tablist" aria-label="Match" className="-mx-1 flex gap-2 overflow-x-auto border-b border-nrl-border/60 px-1 pb-4 [scrollbar-width:none]">
-      {matches.map((option) => {
-        const active = option.key === selectedKey;
-        return (
-          <button
-            key={option.key}
-            type="button"
-            role="tab"
-            aria-selected={active}
-            onClick={() => onSelect(option.key)}
-            className={`shrink-0 cursor-pointer rounded-lg border px-3 py-2 text-xs font-bold text-nrl-text transition-colors ${
-              active ? "border-nrl-accent/70 bg-nrl-accent/8" : "border-nrl-border bg-[#101e3f] hover:border-nrl-accent/40"
-            }`}
-          >
-            <MatchCodes match={option.match} teamLogos={teamLogos} />
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-function MatchHeaderCard({ match, children }: { match: BettingMatchOption; children: React.ReactNode }) {
-  const { home, away } = parseMatch(match.match);
-  return (
-    <div className="overflow-hidden rounded-xl border border-nrl-border bg-[#101e3f]">
-      <div className="px-4 pb-3.5 pt-4 sm:px-5">
-        <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-nrl-accent">{formatKickoffLabel(match.date, match.kickoff)}</p>
-        <h3 className="mt-1.5 text-2xl font-bold tracking-tight text-nrl-text">
-          {away ? <>{teamCode(home)} <span className="text-sm font-semibold text-nrl-muted">vs</span> {teamCode(away)}</> : match.match}
-        </h3>
-        {away ? <p className="mt-1 text-xs text-nrl-muted">{home} vs {away}</p> : null}
-      </div>
-      {children}
     </div>
   );
 }
@@ -5372,7 +4493,7 @@ function PickPriceComparison({ bet }: { bet: BestBetCandidate }) {
   );
 }
 
-function BestBetDetails({ bet, teamLogos, onOpenMarket, id, embedded = false }: { bet: BestBetCandidate; teamLogos: Record<string, string>; onOpenMarket: (bet: BestBetCandidate) => void; id: string; embedded?: boolean }) {
+function BestBetDetails({ bet, teamLogos, id, embedded = false }: { bet: BestBetCandidate; teamLogos: Record<string, string>; id: string; embedded?: boolean }) {
   const frameClass = embedded
     ? "bg-[#0d1936] px-4 py-5 sm:px-8"
     : "col-span-full rounded-md border border-nrl-border bg-[#101e3f] p-4 max-md:-mt-4 max-md:rounded-t-none max-md:border-t-0 max-md:px-3 max-md:pt-1";
@@ -5383,7 +4504,6 @@ function BestBetDetails({ bet, teamLogos, onOpenMarket, id, embedded = false }: 
         <PickRatingFactors factors={bet.factors} />
       </div>
       <div className="mt-4"><PickPriceComparison bet={bet} /></div>
-      <button type="button" onClick={() => onOpenMarket(bet)} className="mt-3 cursor-pointer text-[11px] font-semibold text-nrl-accent">View match market →</button>
     </section>
   );
 }
@@ -5734,7 +4854,7 @@ function BestBetsHero({
                     </>
                   )}
                 </article>
-                {!locked && openPickId === bet.id ? <BestBetDetails id={`best-bet-details-${bet.id}`} bet={bet} teamLogos={teamLogos} onOpenMarket={onOpenMarket} /> : null}
+                {!locked && openPickId === bet.id ? <BestBetDetails id={`best-bet-details-${bet.id}`} bet={bet} teamLogos={teamLogos} /> : null}
                 </Fragment>
               );
             })}
@@ -6250,1080 +5370,3 @@ function BestBetsHero({
   );
 }
 
-function gameJumpAnchorId(group: EventGroup): string {
-  return `betting-game-${normaliseLookupKey(`${group.date} ${group.match} ${group.market}`).replace(/\s+/g, "-")}`;
-}
-
-function GameJumpSidebar({
-  groups,
-  teamLogos,
-}: {
-  groups: EventGroup[];
-  teamLogos: Record<string, string>;
-}) {
-  const sentinelRef = useRef<HTMLDivElement | null>(null);
-  const railRef = useRef<HTMLElement | null>(null);
-  const [pinState, setPinState] = useState({
-    pinned: false,
-    height: 0,
-    left: 0,
-    top: 0,
-    width: 0,
-  });
-
-  const groupsByDate = groups.reduce((acc, group) => {
-    const existing = acc.get(group.date);
-    if (existing) {
-      existing.push(group);
-      return acc;
-    }
-    acc.set(group.date, [group]);
-    return acc;
-  }, new Map<string, EventGroup[]>());
-
-  useEffect(() => {
-    const updatePinState = () => {
-      const sentinel = sentinelRef.current;
-      const rail = railRef.current;
-      const container = sentinel?.parentElement;
-      if (!sentinel || !rail || !container) return;
-
-      const headerBottom = document.querySelector("header")?.getBoundingClientRect().bottom ?? 0;
-      const marketTabsBottom = document.querySelector("[data-betting-market-tabs]")?.getBoundingClientRect().bottom ?? 0;
-      const top = Math.max(0, Math.round(Math.max(headerBottom, marketTabsBottom)));
-      const containerRect = container.getBoundingClientRect();
-      const pinned = sentinel.getBoundingClientRect().top <= top;
-      const next = {
-        pinned,
-        height: rail.offsetHeight,
-        left: containerRect.left,
-        top,
-        width: containerRect.width,
-      };
-
-      setPinState((current) => (
-        current.pinned === next.pinned &&
-        current.height === next.height &&
-        current.left === next.left &&
-        current.top === next.top &&
-        current.width === next.width
-          ? current
-          : next
-      ));
-    };
-
-    updatePinState();
-    window.addEventListener("scroll", updatePinState, { passive: true });
-    window.addEventListener("resize", updatePinState);
-    return () => {
-      window.removeEventListener("scroll", updatePinState);
-      window.removeEventListener("resize", updatePinState);
-    };
-  }, []);
-
-  if (groups.length <= 1) return null;
-
-  return (
-    <div className="min-w-0">
-      <div ref={sentinelRef} aria-hidden="true" className="h-0" />
-      {pinState.pinned ? <div aria-hidden="true" style={{ height: pinState.height }} /> : null}
-      <aside
-        ref={railRef}
-        className="z-40 min-w-0"
-        style={pinState.pinned ? {
-          left: pinState.left,
-          position: "fixed",
-          top: pinState.top,
-          width: pinState.width,
-        } : undefined}
-      >
-        <div className="flex gap-6 overflow-x-auto rounded-xl border border-nrl-border bg-[#101e3f] p-2 shadow-[0_10px_26px_rgba(0,0,0,0.22)] [scrollbar-width:thin] sm:gap-7">
-          {[...groupsByDate.entries()].map(([date, dateGroups]) => (
-            <div key={`jump-date-${date}`} className="flex shrink-0 gap-1.5 rounded-lg border border-nrl-border/60 p-1.5">
-              <div className="flex w-6 shrink-0 rotate-180 items-center justify-center rounded bg-[#101e3f] text-[9px] font-bold uppercase tracking-[0.12em] text-emerald-300 [writing-mode:vertical-rl] xl:h-auto xl:w-auto xl:rotate-0 xl:px-1.5 xl:py-1 xl:[writing-mode:horizontal-tb]">
-                {formatCompactDateLabel(date)}
-              </div>
-              <div className="flex gap-1.5">
-                {dateGroups.map((group) => {
-                  const { home, away } = parseMatch(group.match);
-                  const label = `${home}${away ? ` vs ${away}` : ""} - ${formatDateLabel(group.date)}`;
-
-                  return (
-                    <button
-                      key={`jump-${group.key}`}
-                      type="button"
-                      title={label}
-                      aria-label={`Skip to ${label}`}
-                      onClick={() => document.getElementById(gameJumpAnchorId(group))?.scrollIntoView({ behavior: "smooth", block: "start" })}
-                      className="flex min-w-[82px] shrink-0 cursor-pointer items-center justify-center gap-1 rounded-lg border border-nrl-border bg-[#1a2e5e] px-2 py-2 transition-colors hover:border-emerald-300/40 hover:bg-emerald-400/10"
-                    >
-                      <TeamLogoBadge teamName={home || group.match} teamLogos={teamLogos} />
-                      {away ? (
-                        <>
-                          <span className="text-[9px] font-bold uppercase tracking-[0.08em] text-nrl-muted xl:leading-none">vs</span>
-                          <TeamLogoBadge teamName={away} teamLogos={teamLogos} />
-                        </>
-                      ) : null}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
-        </div>
-      </aside>
-    </div>
-  );
-}
-
-function MarketSection({
-  groups,
-  canAccessPremium,
-  bankroll,
-  stakingMode,
-  percentageStakePct,
-  targetProfitPct,
-  kellyScale,
-  maxEdge,
-  stakeOverrides,
-  oddsOverrides,
-  playerTeamsByName,
-  playerImages,
-  teamLogos,
-  tryscorerFormByPlayer,
-  tryscorerLastFiveVsOpponentByMatch,
-  tryscorerKickoffsByMatch,
-  lineupPlayersByMatch,
-  lineupLinksByMatchKey,
-  teamFormByMatchKey,
-  market,
-  todayIso,
-  jumpTarget,
-  showPastMarkets,
-  onStakeOverride,
-  onOddsOverride,
-  onOpenBetComposer,
-}: {
-  groups: EventGroup[];
-  canAccessPremium: boolean;
-  bankroll?: number;
-  stakingMode: StakingMode;
-  percentageStakePct?: number;
-  targetProfitPct?: number;
-  kellyScale?: number;
-  maxEdge?: number;
-  stakeOverrides: Record<string, number>;
-  oddsOverrides: Record<string, number>;
-  playerTeamsByName: Map<string, string>;
-  playerImages: PlayerImageRecord[];
-  teamLogos: Record<string, string>;
-  tryscorerFormByPlayer: Record<string, TryscorerFormSummary>;
-  tryscorerLastFiveVsOpponentByMatch: Record<string, unknown>;
-  tryscorerKickoffsByMatch: Record<string, string>;
-  lineupPlayersByMatch: Record<string, unknown>;
-  lineupLinksByMatchKey: Record<string, string>;
-  teamFormByMatchKey: Record<string, string[]>;
-  market: BettingMarket;
-  todayIso: string;
-  jumpTarget: BettingMarketJumpTarget | null;
-  showPastMarkets?: boolean;
-  onStakeOverride: (key: string, value: number) => void;
-  onOddsOverride: (key: string, value: number) => void;
-  onOpenBetComposer: (selection: BookieBetSlipSelection) => void;
-}) {
-  const [tryscorerValueByGroup, setTryscorerValueByGroup] = useState<Record<string, number>>({});
-  const [collapsedTryscorerGroups, setCollapsedTryscorerGroups] = useState<Record<string, boolean>>({});
-  const [tryscorerSortKey, setTryscorerSortKey] = useState<TryscorerSortKey>("betRating");
-  const [tryscorerSortDirection, setTryscorerSortDirection] = useState<TryscorerSortDirection>("best");
-  const [selectedTryscorerProfile, setSelectedTryscorerProfile] = useState<TryscorerProfileSelection | null>(null);
-  const [nowMs, setNowMs] = useState(() => Date.now());
-  const processedMarketJumpIdRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    const intervalId = window.setInterval(() => setNowMs(Date.now()), 30_000);
-    return () => window.clearInterval(intervalId);
-  }, []);
-
-  const activeGroups = groups
-    .filter((group) => {
-      if (showPastMarkets) return true;
-      const kickoffKey = buildMatchKickoffKey(group.date, group.match);
-      const kickoff = kickoffKey ? tryscorerKickoffsByMatch[kickoffKey] : null;
-      if (!kickoff) {
-        const groupDateMs = Date.parse(`${group.date}T23:59:59`);
-        return !Number.isFinite(groupDateMs) || nowMs <= groupDateMs;
-      }
-      const kickoffMs = Date.parse(kickoff);
-      return !Number.isFinite(kickoffMs) || nowMs < kickoffMs;
-    })
-    .sort((a, b) => compareGroupsByKickoff(a, b, tryscorerKickoffsByMatch));
-
-  useEffect(() => {
-    if (!jumpTarget || jumpTarget.market !== market) return;
-    if (processedMarketJumpIdRef.current === jumpTarget.id) return;
-
-    const targetGroup = activeGroups.find((group) =>
-      group.market === jumpTarget.market &&
-      group.date === jumpTarget.date &&
-      buildMatchGroupKey(group.match) === buildMatchGroupKey(jumpTarget.match)
-    );
-    if (!targetGroup) return;
-    processedMarketJumpIdRef.current = jumpTarget.id;
-
-    window.requestAnimationFrame(() => {
-      if (market === "Tryscorer" && jumpTarget.lineValue != null) {
-        setTryscorerValueByGroup((current) =>
-          current[targetGroup.key] === jumpTarget.lineValue
-            ? current
-            : { ...current, [targetGroup.key]: jumpTarget.lineValue ?? 1 }
-        );
-        setCollapsedTryscorerGroups((current) =>
-          current[targetGroup.key] === false
-            ? current
-            : { ...current, [targetGroup.key]: false }
-        );
-      }
-
-      window.requestAnimationFrame(() => {
-        document.getElementById(gameJumpAnchorId(targetGroup))?.scrollIntoView({ behavior: "smooth", block: "start" });
-      });
-    });
-  }, [activeGroups, jumpTarget, market]);
-
-  const defaultExpandedTryscorerGroupKey = market === "Tryscorer"
-    ? activeGroups.find((group) => group.market === "Tryscorer")?.key ?? null
-    : null;
-
-  const visibleTryscorerImageSources = useMemo(() => {
-    if (market !== "Tryscorer") return [];
-    const sources = new Set<string>();
-    activeGroups.forEach((group) => {
-      if (group.market !== "Tryscorer") return;
-      const collapsed = collapsedTryscorerGroups[group.key] ?? group.key !== defaultExpandedTryscorerGroupKey;
-      if (collapsed) return;
-      const selectedTryscorerValue = tryscorerValueByGroup[group.key] ?? 1;
-      group.outcomes
-        .filter((row) => row.bestValueComputed === selectedTryscorerValue)
-        .forEach((row) => {
-          const profile = resolveTryscorerProfile({
-            playerName: row.result,
-            match: group.match,
-            tryscorerFormByPlayer,
-            playerTeamsByName,
-            playerImages,
-          });
-          const source = normalizePlayerImageUrl(profile.image);
-          if (source) sources.add(source);
-        });
-    });
-    return [...sources];
-  }, [activeGroups, collapsedTryscorerGroups, defaultExpandedTryscorerGroupKey, market, playerImages, playerTeamsByName, tryscorerFormByPlayer, tryscorerValueByGroup]);
-  const visibleTryscorerImagesReady = useBatchedImagePreload(visibleTryscorerImageSources);
-
-  if (activeGroups.length === 0) {
-    return (
-      <div>
-        <p className="mt-2 text-sm text-nrl-muted">
-          {market === "Tryscorer" ? "No try scorer markets available." : "No odds found."}
-        </p>
-      </div>
-    );
-  }
-
-  const groupsByDate = activeGroups.reduce((acc, group) => {
-    const existing = acc.get(group.date);
-    if (existing) {
-      existing.push(group);
-      return acc;
-    }
-    acc.set(group.date, [group]);
-    return acc;
-  }, new Map<string, EventGroup[]>());
-  const showGameJumpSidebar = activeGroups.length > 1;
-
-  return (
-    <div className="space-y-4">
-      <TryscorerProfileDialog selection={selectedTryscorerProfile} onClose={() => setSelectedTryscorerProfile(null)} />
-      {showGameJumpSidebar ? <GameJumpSidebar groups={activeGroups} teamLogos={teamLogos} /> : null}
-      <div className="space-y-7">
-        {[...groupsByDate.entries()].map(([date, dateGroups]) => (
-          <Panel key={date} className="space-y-4 rounded-xl! border-nrl-border! bg-[#101e3f]! pb-4" labelledBy={`betting-date-${date}`}>
-          <PanelHeading id={`betting-date-${date}`} title={formatDateLabel(date)} />
-          {dateGroups.map((group, groupIndex) => {
-            const { home, away } = parseMatch(group.match);
-            const lineupHref = lineupLinksByMatchKey[`${group.date}|${buildMatchGroupKey(group.match)}`] ?? "/matches";
-            const teamListsProcessed = hasAnnouncedLineupsForGroup(group, lineupPlayersByMatch);
-            const kickoffKey = buildMatchKickoffKey(group.date, group.match);
-            const eventKickoff = kickoffKey ? tryscorerKickoffsByMatch[kickoffKey] ?? null : null;
-            const showModelColumns = group.market !== "Tryscorer" || group.outcomes.some((row) => row.bestModelComputed != null);
-            const blurPremiumColumns = !canAccessPremium && showModelColumns;
-            const collapsed = group.market === "Tryscorer" && (
-              collapsedTryscorerGroups[group.key] ?? group.key !== defaultExpandedTryscorerGroupKey
-            );
-            const selectedTryscorerValue = tryscorerValueByGroup[group.key] ?? 1;
-            const filteredOutcomes = collapsed
-              ? []
-              : group.market === "Tryscorer"
-              ? group.outcomes.filter((row) => row.bestValueComputed === selectedTryscorerValue)
-              : group.outcomes;
-            const effectiveTryscorerSortKey = canAccessPremium ? tryscorerSortKey : "odds";
-            const sortMetric = (row: OutcomeRow, sortKey: TryscorerSortKey): number | null => {
-              const betRowKey = `${group.date}|${group.match}|${group.market}|${row.result}|${row.bestValueComputed ?? ""}`;
-              const oddsValue = oddsOverrides[betRowKey] ?? row.bestPriceComputed;
-              if (sortKey === "odds") return oddsValue;
-              const implied = impliedProbability(oddsValue);
-              const modelProbability = showModelColumns ? modelPercentToProbability(row.bestModelComputed) : null;
-              const edgePp = modelProbability != null && implied != null ? (modelProbability - implied) * 100 : null;
-              if (sortKey === "edge") return edgePp;
-              if (edgePp == null) return null;
-              const marketSignals = buildMarketSignals(row, group.marketPctFromBest);
-              return calculateBetScore({
-                edgePp,
-                eventDate: group.date,
-                eventKickoff,
-                nowMs,
-                todayIso,
-                efficiencyScore: marketSignals.efficiencyScore,
-                disagreementScore: marketSignals.disagreementScore,
-                teamListsProcessed,
-              });
-            };
-            const visibleOutcomes = group.market === "Tryscorer"
-              ? [...filteredOutcomes].sort((left, right) => {
-                  const leftValue = sortMetric(left, effectiveTryscorerSortKey);
-                  const rightValue = sortMetric(right, effectiveTryscorerSortKey);
-                  if (leftValue == null && rightValue == null) return left.result.localeCompare(right.result);
-                  if (leftValue == null) return 1;
-                  if (rightValue == null) return -1;
-                  const comparison = effectiveTryscorerSortKey === "odds"
-                    ? leftValue - rightValue
-                    : rightValue - leftValue;
-                  return tryscorerSortDirection === "best"
-                    ? comparison || left.result.localeCompare(right.result)
-                    : -comparison || left.result.localeCompare(right.result);
-                })
-              : filteredOutcomes;
-            const visibleBookieColumns = BETTING_BOOKIE_COLUMNS.filter((bookie) =>
-              visibleOutcomes.some((row) => row.bookieOffers[bookie] != null)
-            );
-            return (
-              <article
-                id={gameJumpAnchorId(group)}
-                key={group.key}
-                className={`scroll-mt-24 px-4 md:mx-4 ${groupIndex === 0 ? "" : "border-t border-nrl-border/70 pt-6"} md:rounded-xl md:border md:border-nrl-border md:bg-[#1a2e5e]/50 md:p-4`}
-              >
-                <div className="mb-5 flex flex-wrap items-end justify-between gap-2">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-base font-semibold text-nrl-text sm:text-lg">
-                      <TeamNameWithLogo name={home} teamLogos={teamLogos} logoClassName="h-5 w-5 sm:h-6 sm:w-6" />
-                      {away ? (
-                        <>
-                          <span className="text-nrl-muted">vs</span>
-                          <TeamNameWithLogo name={away} teamLogos={teamLogos} logoClassName="h-5 w-5 sm:h-6 sm:w-6" />
-                        </>
-                      ) : null}
-                    </div>
-                    <div className="text-xs text-nrl-muted">{group.market}</div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Link
-                      href={lineupHref}
-                      className="rounded-md border border-nrl-border bg-nrl-panel-2 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.12em] text-nrl-muted transition-colors hover:border-emerald-300/40 hover:text-nrl-text"
-                    >
-                      Matches
-                    </Link>
-                    {group.market === "Tryscorer" ? (
-                      <button
-                        type="button"
-                        aria-label={collapsed ? "Expand game" : "Collapse game"}
-                        onClick={() => setCollapsedTryscorerGroups((current) => ({
-                          ...current,
-                          [group.key]: !collapsed,
-                        }))}
-                        className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-nrl-border bg-nrl-panel-2 text-sm font-semibold text-nrl-muted transition-colors hover:border-emerald-300/40 hover:text-nrl-text"
-                      >
-                        <span aria-hidden="true">{collapsed ? "▾" : "▴"}</span>
-                      </button>
-                    ) : group.marketPctFromBest != null ? (
-                      <div className="text-xs text-nrl-muted">
-                        Best-book market %:{" "}
-                        <span className="font-semibold text-nrl-text">{formatPct(group.marketPctFromBest)}</span>
-                      </div>
-                    ) : null}
-                  </div>
-                </div>
-                {group.market === "Tryscorer" ? (
-                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap gap-2">
-                      {[1, 2, 3].map((value) => {
-                        const active = selectedTryscorerValue === value;
-                        const hasRows = group.outcomes.some((row) => row.bestValueComputed === value);
-                        return (
-                          <button
-                            key={`${group.key}-try-${value}`}
-                            type="button"
-                            disabled={!hasRows}
-                            onClick={() => setTryscorerValueByGroup((current) => ({ ...current, [group.key]: value }))}
-                            className={`rounded-md border px-3 py-1 text-[11px] font-bold uppercase tracking-wide transition-colors ${
-                              active
-                                ? "border-emerald-300/40 bg-emerald-400/12 text-emerald-300"
-                                : hasRows
-                                  ? "cursor-pointer border-nrl-border bg-nrl-panel-2 text-nrl-muted hover:border-emerald-300/40 hover:text-nrl-text"
-                                  : "cursor-not-allowed border-nrl-border bg-nrl-panel-2 text-nrl-muted opacity-45"
-                            }`}
-                          >
-                            {value}+
-                          </button>
-                        );
-                      })}
-                    </div>
-                    <div className="flex items-center gap-1.5 rounded-lg border border-nrl-border bg-nrl-panel-2 p-1">
-                      <label className="flex items-center gap-1.5">
-                        <span className="px-1.5 text-[9px] font-black uppercase tracking-[0.12em] text-nrl-muted">Sort</span>
-                        <select
-                          value={canAccessPremium ? tryscorerSortKey : "odds"}
-                          onChange={(event) => setTryscorerSortKey(event.target.value as TryscorerSortKey)}
-                          className="h-6 rounded-md border border-nrl-border bg-nrl-panel px-2 text-[10px] font-black uppercase tracking-[0.08em] text-nrl-text outline-none transition-colors hover:border-emerald-300/40 focus:border-nrl-accent"
-                        >
-                          {TRYS_CORER_SORT_OPTIONS.map((option) => (
-                            <option key={`${group.key}-sort-${option.key}`} value={option.key} disabled={!canAccessPremium && option.key !== "odds"}>
-                              {option.label}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <button
-                        type="button"
-                        aria-label={tryscorerSortDirection === "best" ? "Sort worst to best" : "Sort best to worst"}
-                        title={tryscorerSortDirection === "best" ? "Best to worst" : "Worst to best"}
-                        onClick={() => setTryscorerSortDirection((current) => current === "best" ? "worst" : "best")}
-                        className="grid h-6 w-6 place-items-center rounded-md border border-nrl-border text-[11px] font-black text-nrl-muted transition-colors hover:border-emerald-300/40 hover:text-nrl-text"
-                      >
-                        {tryscorerSortDirection === "best" ? "↓" : "↑"}
-                      </button>
-                    </div>
-                  </div>
-                ) : null}
-
-                {collapsed ? null : (
-                  <>
-                    <div className="space-y-3 md:hidden">
-                  {visibleOutcomes.length === 0 ? (
-                    <div className="rounded-lg border border-nrl-border bg-nrl-panel-2 px-3 py-4 text-sm text-nrl-muted">
-                      No odds found for {selectedTryscorerValue}+.
-                    </div>
-                  ) : visibleOutcomes.map((row) => {
-                    const betRowKey = `${group.date}|${group.match}|${group.market}|${row.result}|${row.bestValueComputed ?? ""}`;
-                    const oddsValue = oddsOverrides[betRowKey] ?? row.bestPriceComputed;
-                    const implied = impliedProbability(oddsValue);
-                    const modelProbability = showModelColumns
-                      ? modelPercentToProbability(row.bestModelComputed)
-                      : null;
-                    const edgeDecimal = modelProbability != null && implied != null
-                      ? modelProbability - implied
-                      : null;
-                    const edgePp = edgeDecimal == null ? null : edgeDecimal * 100;
-                    const hasPositiveEdge = edgeDecimal != null && edgeDecimal > 0;
-                    const overEdgeCliff = edgeDecimal != null && edgeDecimal > (maxEdge ?? DEFAULT_MAX_EDGE);
-                    const suspiciousEdge = isSuspiciousEdge(edgePp);
-                    const marketSignals = buildMarketSignals(row, group.marketPctFromBest);
-                    const betScore = edgePp == null ? null : calculateBetScore({
-                      edgePp,
-                      eventDate: group.date,
-                      eventKickoff,
-                      nowMs,
-                      todayIso,
-                      efficiencyScore: marketSignals.efficiencyScore,
-                      disagreementScore: marketSignals.disagreementScore,
-                      teamListsProcessed,
-                    });
-                    const kellyProbability = modelProbability != null && implied != null
-                      ? adjustedKellyProbability({
-                          modelProbability,
-                          impliedProbability: implied,
-                          eventDate: group.date,
-                          todayIso,
-                          liquidityScore: marketSignals.liquidityScore,
-                          efficiencyScore: marketSignals.efficiencyScore,
-                          disagreementScore: marketSignals.disagreementScore,
-                        })
-                      : null;
-                    const bankrollValue = bankroll ?? 0;
-                    const percentageStakeDecimal = clamp((percentageStakePct ?? 0) / 100, 0, 1);
-                    const targetProfitDecimal = clamp((targetProfitPct ?? 0) / 100, 0, 1);
-                    const fullKelly = kellyProbability != null && oddsValue != null
-                      ? kellyFraction(kellyProbability, oddsValue)
-                      : null;
-                    let scaledStake: number | null = null;
-                    if (!canAccessPremium && oddsValue != null && oddsValue > 1) {
-                      if (stakingMode === "percentage") {
-                        scaledStake = bankrollValue * percentageStakeDecimal;
-                      } else if (stakingMode === "targetProfit") {
-                        scaledStake = (bankrollValue * targetProfitDecimal) / (oddsValue - 1);
-                      }
-                    } else if (!showModelColumns && oddsValue != null && oddsValue > 1) {
-                      if (stakingMode === "percentage") {
-                        scaledStake = bankrollValue * percentageStakeDecimal;
-                      } else if (stakingMode === "targetProfit") {
-                        scaledStake = (bankrollValue * targetProfitDecimal) / (oddsValue - 1);
-                      }
-                    } else if (modelProbability != null && oddsValue != null && oddsValue > 1) {
-                      if (!hasPositiveEdge || overEdgeCliff) {
-                        scaledStake = 0;
-                      } else if (stakingMode === "percentage") {
-                        scaledStake = bankrollValue * percentageStakeDecimal;
-                      } else if (stakingMode === "targetProfit") {
-                        scaledStake = (bankrollValue * targetProfitDecimal) / (oddsValue - 1);
-                      } else if (fullKelly != null) {
-                        scaledStake = bankrollValue * fullKelly * (kellyScale ?? 0);
-                      }
-                    }
-                    const recommendedStake = Math.max(0, Math.round(scaledStake ?? 0));
-                    const stakeValue = stakeOverrides[betRowKey] ?? recommendedStake;
-                    const canOpenMobileBet = oddsValue != null && oddsValue > 1;
-                    const tryscorerProfile = group.market === "Tryscorer"
-                      ? resolveTryscorerProfile({
-                          playerName: row.result,
-                          match: group.match,
-                          tryscorerFormByPlayer,
-                          playerTeamsByName,
-                          playerImages,
-                        })
-                      : null;
-                    const tryscorerForm = tryscorerProfile?.form ?? null;
-                    const playerTeam = tryscorerProfile?.team ?? null;
-                    const outcomeLogoTeam = group.market === "Tryscorer" ? playerTeam : row.result;
-                    const tryscorerOpponent = group.market === "Tryscorer" ? opponentForTryscorer(group.match, playerTeam) : null;
-                    const opponentLastFive = group.market === "Tryscorer"
-                      ? lookupTryscorerVsOpponentLastFive({
-                          source: tryscorerLastFiveVsOpponentByMatch,
-                          date: group.date,
-                          match: group.match,
-                          player: row.result,
-                          opponent: tryscorerOpponent,
-                        })
-                      : [];
-                    const openTryscorerProfile = tryscorerForm
-                      ? () => setSelectedTryscorerProfile({
-                          form: tryscorerForm,
-                          opponentLastFive,
-                          bestPrice: row.bestPriceComputed,
-                          bestBookies: row.bestBookiesComputed,
-                          modelProbability: canAccessPremium ? modelProbability : null,
-                          match: group.match,
-                          opponent: tryscorerOpponent,
-                        })
-                      : undefined;
-                    const teamLastFive = group.market === "Tryscorer"
-                      ? []
-                      : lookupTeamLastFiveForm({
-                          formByMatchKey: teamFormByMatchKey,
-                          date: group.date,
-                          match: group.match,
-                          selection: row.result,
-                        });
-                    const mobileSelectionLabel = formatCompactBetSelection(group.market, row.result, row.bestValueComputed);
-                    const fullSelectionLabel = formatBestBetSelection(group.market, row.result, row.bestValueComputed);
-                    const mobileBetAction = canAccessPremium ? (
-                      <button
-                        type="button"
-                        disabled={!canOpenMobileBet}
-                        aria-label="Add bet"
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          const bookie = row.bestOfferComputed?.bookie;
-                          if (!canOpenMobileBet || oddsValue == null || !bookie) return;
-                          onOpenBetComposer({
-                            bookie,
-                            market: group.market,
-                            matchDate: group.date,
-                            matchName: group.match,
-                            selection: row.result,
-                            lineValue: row.bestValueComputed,
-                            odds: oddsValue,
-                            stake: stakeValue,
-                            modelProbability,
-                          });
-                        }}
-                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md border text-base font-black leading-none ${
-                          canOpenMobileBet
-                            ? "cursor-pointer border-nrl-accent/55 bg-nrl-accent/12 text-nrl-accent hover:bg-nrl-accent/18"
-                            : "cursor-not-allowed border-nrl-border text-nrl-muted opacity-60"
-                        }`}
-                      >
-                        +
-                      </button>
-                    ) : null;
-
-                    return (
-                      <div
-                        key={`${group.key}-mobile-${row.result}-${row.bestValueComputed ?? ""}`}
-                        role={openTryscorerProfile ? "button" : undefined}
-                        tabIndex={openTryscorerProfile ? 0 : undefined}
-                        onClick={openTryscorerProfile}
-                        onKeyDown={(event) => {
-                          if (!openTryscorerProfile || (event.key !== "Enter" && event.key !== " ")) return;
-                          event.preventDefault();
-                          openTryscorerProfile();
-                        }}
-                        className={`rounded-lg border border-nrl-border/70 bg-nrl-panel-2/45 px-3 py-3 shadow-[0_10px_24px_rgba(2,6,23,0.12)] ${openTryscorerProfile ? "cursor-pointer transition-colors hover:border-emerald-300/35" : ""}`}
-                      >
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="flex min-w-0 flex-1 items-start gap-3.5">
-                            {group.market === "Tryscorer" ? (
-                              <PlayerProfileImage
-                                image={tryscorerProfile?.image ?? null}
-                                name={row.result}
-                                className="mt-0.5 h-9 w-9 p-0.5"
-                                reveal={visibleTryscorerImagesReady}
-                              />
-                            ) : (
-                              <TeamLogoImage teamName={outcomeLogoTeam} teamLogos={teamLogos} className="mt-0.5 h-4 w-4" />
-                            )}
-                            <div className="min-w-0 flex-1">
-                              <div className="grid grid-cols-[minmax(0,1fr)] items-center gap-y-3 text-xs font-semibold text-nrl-text">
-                                <span className="min-w-0 truncate pr-1" title={fullSelectionLabel}>{mobileSelectionLabel}</span>
-                                <div className="flex flex-col gap-2.5">
-                                  <div className="flex min-w-0 items-center gap-2 overflow-x-auto whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-blue-300/15 bg-blue-400/[0.06] px-2 py-1 text-[10px] font-bold uppercase tracking-[0.08em] text-nrl-muted">
-                                      Best:
-                                      <span className="text-nrl-text tabular-nums">{formatPrice(row.bestPriceComputed)}</span>
-                                      <span className="inline-flex min-w-0 items-center gap-1 overflow-hidden">
-                                        {row.bestBookiesComputed.map((bookie) => (
-                                          <BookieLogo key={`${group.key}-mobile-${row.result}-best-${bookie}`} bookie={bookie} compact />
-                                        ))}
-                                      </span>
-                                    </span>
-                                    {showModelColumns ? (
-                                      <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-blue-300/15 bg-blue-400/[0.06] px-2 py-1 text-[10px] font-bold uppercase tracking-[0.08em] text-nrl-muted">
-                                        Edge:
-                                        {blurPremiumColumns ? (
-                                          <span aria-hidden="true" className="text-[9px] opacity-55 grayscale">🔒</span>
-                                        ) : null}
-                                        {blurPremiumColumns ? (
-                                          <PremiumValueMask className="w-10" />
-                                        ) : (
-                                          <span
-                                            className={`tabular-nums ${
-                                              edgePp == null
-                                                ? "text-nrl-muted"
-                                                : edgePp < 0
-                                                  ? "text-red-400"
-                                                  : "text-nrl-accent"
-                                            }`}
-                                          >
-                                            {formatEdge(edgePp)}
-                                          </span>
-                                        )}
-                                        {!blurPremiumColumns && suspiciousEdge ? <SuspiciousEdgeCaution /> : null}
-                                      </span>
-                                    ) : null}
-                                  </div>
-                                  {showModelColumns ? (
-                                    <div className="flex min-w-0 items-center gap-2">
-                                      <div className="flex min-w-0 items-center gap-1">
-                                        <span className="text-[10px] font-black uppercase tracking-[0.08em] text-nrl-muted">Bet Rating:</span>
-                                        {blurPremiumColumns ? (
-                                          <span aria-hidden="true" className="text-[9px] opacity-55 grayscale">🔒</span>
-                                        ) : null}
-                                        <BetScoreStars score={betScore} blurred={blurPremiumColumns} className="text-base" />
-                                      </div>
-                                      {mobileBetAction}
-                                    </div>
-                                  ) : null}
-                                  {group.market === "Tryscorer" && tryscorerForm?.lastFive.length ? (
-                                    <div className="grid grid-cols-2 items-start gap-4 pt-1">
-                                      <div className="min-w-0">
-                                        <div className="mb-1 text-[9px] font-black uppercase tracking-[0.12em] text-nrl-muted">L5</div>
-                                        <TryFormDots values={tryscorerForm.lastFive} />
-                                      </div>
-                                      {tryscorerOpponent ? (
-                                        <TryOpponentForm opponent={tryscorerOpponent} values={opponentLastFive} />
-                                      ) : null}
-                                    </div>
-                                  ) : teamLastFive.length > 0 ? (
-                                    <div className="min-w-0">
-                                      <TeamLastFivePills values={teamLastFive} />
-                                    </div>
-                                  ) : null}
-                                  {!showModelColumns && mobileBetAction ? (
-                                    <div className="pt-1">{mobileBetAction}</div>
-                                  ) : null}
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-
-                        <div
-                          className="mt-3 grid items-stretch gap-1.5 border-t border-nrl-border/50 pt-2 text-[11px]"
-                          style={{ gridTemplateColumns: `repeat(${Math.max(1, visibleBookieColumns.length)}, minmax(0, 1fr))` }}
-                        >
-                          {visibleBookieColumns.map((bookie) => {
-                            const offer = row.bookieOffers[bookie];
-                            return (
-                              <div
-                                key={`${group.key}-mobile-${row.result}-${bookie}`}
-                                className="flex min-h-[34px] min-w-0 items-center gap-1.5 rounded px-1.5 py-1 text-nrl-text"
-                              >
-                                <div className="flex h-4 shrink-0 items-center opacity-90">
-                                  <BookieLogo bookie={bookie} compact />
-                                </div>
-                                <div className="min-w-0 leading-none">
-                                  <div className="truncate text-xs font-semibold tabular-nums">
-                                  {offer == null ? "-" : formatPrice(offer.price)}
-                                  </div>
-                                  {offer != null && (group.market === "Line" || group.market === "Total") && offer.value != null ? (
-                                    <div className="mt-1 truncate text-[9px] leading-none text-nrl-muted tabular-nums">{formatMarketLineValue(group.market, offer.value)}</div>
-                                  ) : null}
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-
-                      </div>
-                    );
-                  })}
-                    </div>
-                    <DataTable label={`${group.match} ${group.market} odds`} className="hidden md:block">
-                  <table className={`${group.market === "Tryscorer" ? "w-auto min-w-max lg:w-full lg:min-w-[1100px]" : "w-full min-w-[1000px]"} border-collapse text-xs`}>
-                    <thead>
-                      <tr className="border-b border-nrl-border text-left text-nrl-muted">
-                        <th className={`${group.market === "Tryscorer" ? "whitespace-nowrap pr-3 lg:w-[220px]" : "pr-3"} py-2 font-semibold`}>Outcome</th>
-                        {visibleBookieColumns.map((bookie) => (
-                          <th
-                            key={`${group.key}-head-${bookie}`}
-                            className={`${group.market === "Tryscorer" ? "pr-2" : "pr-3"} py-2 font-semibold`}
-                          >
-                            <BookieLogo bookie={bookie} />
-                          </th>
-                        ))}
-                        <th className={`${group.market === "Tryscorer" ? "pr-8" : "pr-3"} py-2 font-semibold`}>Best</th>
-                        <th className="py-2 pr-3 font-semibold">Implied</th>
-                        {showModelColumns ? (
-                          <>
-                            <th className="py-2 pr-3 font-semibold">Model</th>
-                            <th className="py-2 pr-5 font-semibold">Edge</th>
-                            <th className="py-2 pr-5 font-semibold">Rating</th>
-                          </>
-                        ) : null}
-                        <th className="py-2 pr-3 font-semibold">Odds</th>
-                        <th className="py-2 pr-0 font-semibold">Stake</th>
-                        <th className="py-2 pl-3 pr-0 font-semibold">Bet</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {visibleOutcomes.length === 0 ? (
-                        <tr>
-                          <td
-                            colSpan={visibleBookieColumns.length + (showModelColumns ? 9 : 6)}
-                            className="py-4 text-sm text-nrl-muted"
-                          >
-                            No odds found for {selectedTryscorerValue}+.
-                          </td>
-                        </tr>
-                      ) : visibleOutcomes.map((row) => {
-                        const betRowKey = `${group.date}|${group.match}|${group.market}|${row.result}|${row.bestValueComputed ?? ""}`;
-                        const oddsValue = oddsOverrides[betRowKey] ?? row.bestPriceComputed;
-                        const implied = impliedProbability(oddsValue);
-                        const supabaseModelProbability = showModelColumns
-                          ? modelPercentToProbability(row.bestModelComputed)
-                          : null;
-                        const modelProbability = supabaseModelProbability;
-                        const edgeDecimal = modelProbability != null && implied != null
-                          ? modelProbability - implied
-                          : null;
-                        const edgePp = edgeDecimal == null ? null : edgeDecimal * 100;
-                        const hasPositiveEdge = edgeDecimal != null && edgeDecimal > 0;
-                        const overEdgeCliff = edgeDecimal != null && edgeDecimal > (maxEdge ?? DEFAULT_MAX_EDGE);
-                        const suspiciousEdge = isSuspiciousEdge(edgePp);
-                        const marketSignals = buildMarketSignals(row, group.marketPctFromBest);
-                        const betScore = edgePp == null ? null : calculateBetScore({
-                          edgePp,
-                          eventDate: group.date,
-                          eventKickoff,
-                          nowMs,
-                          todayIso,
-                          efficiencyScore: marketSignals.efficiencyScore,
-                          disagreementScore: marketSignals.disagreementScore,
-                          teamListsProcessed,
-                        });
-                        const kellyProbability = modelProbability != null && implied != null
-                          ? adjustedKellyProbability({
-                              modelProbability,
-                              impliedProbability: implied,
-                              eventDate: group.date,
-                              todayIso,
-                              liquidityScore: marketSignals.liquidityScore,
-                              efficiencyScore: marketSignals.efficiencyScore,
-                              disagreementScore: marketSignals.disagreementScore,
-                            })
-                          : null;
-                        const bankrollValue = bankroll ?? 0;
-                        const percentageStakeDecimal = clamp((percentageStakePct ?? 0) / 100, 0, 1);
-                        const targetProfitDecimal = clamp((targetProfitPct ?? 0) / 100, 0, 1);
-                        const fullKelly = kellyProbability != null && oddsValue != null
-                          ? kellyFraction(kellyProbability, oddsValue)
-                          : null;
-                        let scaledStake: number | null = null;
-                        if (!canAccessPremium && oddsValue != null && oddsValue > 1) {
-                          if (stakingMode === "percentage") {
-                            scaledStake = bankrollValue * percentageStakeDecimal;
-                          } else if (stakingMode === "targetProfit") {
-                            scaledStake = (bankrollValue * targetProfitDecimal) / (oddsValue - 1);
-                          }
-                        } else if (!showModelColumns && oddsValue != null && oddsValue > 1) {
-                          if (stakingMode === "percentage") {
-                            scaledStake = bankrollValue * percentageStakeDecimal;
-                          } else if (stakingMode === "targetProfit") {
-                            scaledStake = (bankrollValue * targetProfitDecimal) / (oddsValue - 1);
-                          }
-                        } else if (modelProbability != null && oddsValue != null && oddsValue > 1) {
-                          if (!hasPositiveEdge || overEdgeCliff) {
-                            scaledStake = 0;
-                          } else if (stakingMode === "percentage") {
-                            scaledStake = bankrollValue * percentageStakeDecimal;
-                          } else if (stakingMode === "targetProfit") {
-                            scaledStake = (bankrollValue * targetProfitDecimal) / (oddsValue - 1);
-                          } else if (fullKelly != null) {
-                            scaledStake = bankrollValue * fullKelly * (kellyScale ?? 0);
-                          }
-                        }
-                        const edgeClass =
-                          !canAccessPremium
-                            ? "text-nrl-text"
-                            : edgePp == null
-                            ? "text-nrl-text"
-                            : edgePp < 0
-                              ? "text-red-500"
-                              : overEdgeCliff
-                                ? "text-orange-500"
-                                : "text-nrl-accent";
-                        const outcomeLabel = row.result;
-                        const recommendedStake = Math.max(0, Math.round(scaledStake ?? 0));
-                        const stakeValue = stakeOverrides[betRowKey] ?? recommendedStake;
-                        const canPlaceBet = canAccessPremium && oddsValue != null && oddsValue > 1;
-                        const tryscorerProfile = group.market === "Tryscorer"
-                          ? resolveTryscorerProfile({
-                              playerName: row.result,
-                              match: group.match,
-                              tryscorerFormByPlayer,
-                              playerTeamsByName,
-                              playerImages,
-                            })
-                          : null;
-                        const tryscorerForm = tryscorerProfile?.form ?? null;
-                        const playerTeam = tryscorerProfile?.team ?? null;
-                        const outcomeLogoTeam = group.market === "Tryscorer" ? playerTeam : row.result;
-                        const tryscorerOpponent = group.market === "Tryscorer" ? opponentForTryscorer(group.match, playerTeam) : null;
-                        const opponentLastFive = group.market === "Tryscorer"
-                          ? lookupTryscorerVsOpponentLastFive({
-                              source: tryscorerLastFiveVsOpponentByMatch,
-                              date: group.date,
-                              match: group.match,
-                              player: row.result,
-                              opponent: tryscorerOpponent,
-                            })
-                          : [];
-                        const openTryscorerProfile = tryscorerForm
-                          ? () => setSelectedTryscorerProfile({
-                              form: tryscorerForm,
-                              opponentLastFive,
-                              bestPrice: row.bestPriceComputed,
-                              bestBookies: row.bestBookiesComputed,
-                              modelProbability: canAccessPremium ? modelProbability : null,
-                              match: group.match,
-                              opponent: tryscorerOpponent,
-                            })
-                          : undefined;
-
-                        return (
-                          <tr
-                            key={`${group.key}-${row.result}-${row.bestValueComputed ?? ""}`}
-                            onClick={openTryscorerProfile}
-                            className={`border-b border-nrl-border/50 ${openTryscorerProfile ? "cursor-pointer transition-colors hover:bg-emerald-400/5" : ""}`}
-                          >
-                            <td className="py-2 pr-3 font-medium text-nrl-text">
-                              <span className="inline-flex min-w-0 items-center gap-4">
-                                {group.market === "Tryscorer" ? (
-                                  <PlayerProfileImage
-                                    image={tryscorerProfile?.image ?? null}
-                                    name={outcomeLabel}
-                                    reveal={visibleTryscorerImagesReady}
-                                  />
-                                ) : (
-                                  <TeamLogoImage teamName={outcomeLogoTeam} teamLogos={teamLogos} />
-                                )}
-                                <span className="min-w-0">
-                                  <span className="block whitespace-nowrap">{outcomeLabel}</span>
-                                  {group.market === "Tryscorer" && tryscorerForm?.lastFive.length ? (
-                                    <div className="mt-1 grid w-[27rem] grid-cols-[13rem_minmax(0,1fr)] gap-x-3 gap-y-1">
-                                      <div>
-                                        <div className="mb-1 text-[9px] font-black uppercase tracking-[0.12em] text-nrl-muted">Last 5</div>
-                                        <TryFormDots values={tryscorerForm.lastFive} />
-                                      </div>
-                                      <TryOpponentForm opponent={tryscorerOpponent} values={opponentLastFive} />
-                                    </div>
-                                  ) : null}
-                                </span>
-                              </span>
-                            </td>
-                            {visibleBookieColumns.map((bookie) => {
-                              const offer = row.bookieOffers[bookie];
-                              const isBest = offer != null
-                                && row.bestBookiesComputed.includes(bookie)
-                                && row.bestPriceComputed === offer.price
-                                && row.bestValueComputed === offer.value;
-                              return (
-                                <td
-                                  key={`${group.key}-${row.result}-${bookie}`}
-                                  className={`py-2 ${group.market === "Tryscorer" ? "pr-2" : "pr-3"} ${isBest ? "font-semibold text-nrl-accent" : "text-nrl-text"}`}
-                                >
-                                  {offer == null ? "-" : (
-                                    <div className="leading-tight">
-                                      <div>{formatPrice(offer.price)}</div>
-                                      {(group.market === "Line" || group.market === "Total") && offer.value != null ? (
-                                        <div className="text-[10px] text-nrl-muted">
-                                          {formatMarketLineValue(group.market, offer.value)}
-                                        </div>
-                                      ) : null}
-                                    </div>
-                                  )}
-                                </td>
-                              );
-                            })}
-                            <td className={`${group.market === "Tryscorer" ? "pr-8" : "pr-3"} py-2 text-nrl-text`}>
-                              <div className="flex items-center gap-2">
-                                <div className="leading-tight">
-                                  <div>{formatPrice(row.bestPriceComputed)}</div>
-                                  {(group.market === "Line" || group.market === "Total") && row.bestValueComputed != null ? (
-                                    <div className="text-[10px] text-nrl-muted">
-                                      {formatMarketLineValue(group.market, row.bestValueComputed)}
-                                    </div>
-                                  ) : null}
-                                </div>
-                                {row.bestBookiesComputed.length > 0 ? (
-                                  <div className="flex flex-wrap items-center gap-1">
-                                    {row.bestBookiesComputed.map((bookie) => (
-                                      <BookieLogo
-                                        key={`${group.key}-${row.result}-best-${bookie}`}
-                                        bookie={bookie}
-                                        compact
-                                      />
-                                    ))}
-                                  </div>
-                                ) : null}
-                              </div>
-                            </td>
-                            <td className="py-2 pr-3 text-nrl-text">{formatPct(implied == null ? null : implied * 100)}</td>
-                            {showModelColumns ? (
-                              <>
-                                <td className="py-2 pr-3 text-nrl-text">
-                                  {blurPremiumColumns ? (
-                                    <PremiumValueMask className="w-14" />
-                                  ) : (
-                                    <span>{formatPct(modelProbability == null ? null : modelProbability * 100)}</span>
-                                  )}
-                                </td>
-                                <td className={`py-2 pr-5 ${edgeClass}`}>
-                                  <span className="inline-flex items-center gap-1.5">
-                                    {blurPremiumColumns ? (
-                                      <PremiumValueMask className="w-10" />
-                                    ) : (
-                                      <span>{edgePp == null ? "-" : `${edgePp >= 0 ? "+" : ""}${edgePp.toFixed(2)}`}</span>
-                                    )}
-                                    {!blurPremiumColumns && suspiciousEdge ? <SuspiciousEdgeCaution /> : null}
-                                  </span>
-                                </td>
-                                <td className="py-2 pr-5">
-                                  {betScore == null ? (
-                                    <span className="text-nrl-muted">-</span>
-                                  ) : (
-                                    <span className="inline-flex items-center gap-1.5">
-                                      <span className="text-[9px] font-black uppercase tracking-[0.08em] text-nrl-muted">Bet Rating</span>
-                                      <BetScoreStars score={betScore} blurred={blurPremiumColumns} className="text-sm" />
-                                    </span>
-                                  )}
-                                </td>
-                              </>
-                            ) : null}
-                            <td className="py-2 pr-3 text-nrl-text">
-                              <input
-                                type="number"
-                                min={1.01}
-                                step={0.01}
-                                value={oddsValue == null || !Number.isFinite(oddsValue) ? "" : oddsValue}
-                                onClick={(event) => event.stopPropagation()}
-                                onChange={(event) => onOddsOverride(betRowKey, Number(event.target.value))}
-                                onBlur={(event) => {
-                                  const nextOdds = Number(event.target.value);
-                                  if (Number.isFinite(nextOdds) && nextOdds > 1) return;
-                                  onOddsOverride(betRowKey, row.bestPriceComputed ?? 0);
-                                }}
-                                className="w-20 rounded border border-nrl-border bg-nrl-panel-2 px-2 py-1 text-[11px] text-nrl-text outline-none focus:border-emerald-300/40"
-                              />
-                            </td>
-                            <td className="py-2 pr-0 text-nrl-text">
-                              <input
-                                type="number"
-                                min={0}
-                                step={1}
-                                value={Number.isFinite(stakeValue) ? stakeValue : 0}
-                                onClick={(event) => event.stopPropagation()}
-                                onChange={(event) => onStakeOverride(betRowKey, Math.max(0, Number(event.target.value) || 0))}
-                                className="w-20 rounded border border-nrl-border bg-nrl-panel-2 px-2 py-1 text-[11px] text-nrl-text outline-none focus:border-emerald-300/40"
-                              />
-                            </td>
-                            <td className="py-2 pl-3 pr-0">
-                              {canAccessPremium ? (
-                                <button
-                                  type="button"
-                                  disabled={!canPlaceBet}
-                                  onClick={(event) => {
-                                    event.stopPropagation();
-                                    const bookie = row.bestOfferComputed?.bookie;
-                                    if (!canPlaceBet || oddsValue == null || !bookie) return;
-                                    onOpenBetComposer({
-                                      bookie,
-                                      market: group.market,
-                                      matchDate: group.date,
-                                      matchName: group.match,
-                                      selection: row.result,
-                                      lineValue: row.bestValueComputed,
-                                      odds: oddsValue,
-                                      stake: stakeValue,
-                                      modelProbability,
-                                    });
-                                  }}
-                                  className={`rounded-md border px-2 py-1 text-[10px] font-semibold uppercase tracking-wide ${
-                                    canPlaceBet
-                                      ? "cursor-pointer border-nrl-accent/55 bg-nrl-accent/12 text-nrl-accent hover:bg-nrl-accent/18"
-                                      : "cursor-not-allowed border-nrl-border text-nrl-muted opacity-60"
-                                  }`}
-                                >
-                                  Bet
-                                </button>
-                              ) : (
-                                <BillingPageLink className="inline-flex rounded-md border border-nrl-border px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-nrl-muted opacity-75 transition-colors hover:border-emerald-300/40 hover:text-nrl-text">
-                                  Locked
-                                </BillingPageLink>
-                              )}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                    </DataTable>
-                  </>
-                )}
-              </article>
-            );
-          })}
-          </Panel>
-        ))}
-      </div>
-    </div>
-  );
-}

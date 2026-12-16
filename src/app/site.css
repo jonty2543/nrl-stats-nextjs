@@ -111,8 +111,9 @@
 .site-table-scroll { min-width: 0; max-width: 100%; overflow-x: auto; }
 .site-page :where(div:has(> table)) { border-radius: 10px; background: var(--background); box-shadow: var(--card-shadow); }
 .site-page :where(table) { width: 100%; font-size: 13px; }
-.site-page :where(thead th) { font-size: 12px; }
-.site-page :where(label, legend) { font-size: 12px; }
+/* .site-compact sections (betting All Markets) keep the NBA table scale: 9px headers, 10px cells. */
+.site-page :where(thead th):not(.site-compact *) { font-size: 12px; }
+.site-page :where(label, legend):not(.site-compact *) { font-size: 12px; }
 .site-panel { box-shadow: none; }
 .stats-hub-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
 .stats-hub-tool { display: block; padding: 24px; }
@@ -120,8 +121,8 @@
 .stats-hub-tool h2 { margin: 0 0 12px; font-size: 22px; }
 .stats-hub-tool p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.6; }
 @media (max-width: 767px) { .stats-hub-grid { grid-template-columns: minmax(0, 1fr); } .site-filter-row { padding-inline: 16px; } }
-.site-page :is(.text-\[7px\], .text-\[8px\], .text-\[9px\], .text-\[10px\], .text-\[11px\]) { font-size: 12px; }
-.site-page :where(td, th) { font-size: 13px; }
+.site-page :is(.text-\[7px\], .text-\[8px\], .text-\[9px\], .text-\[10px\], .text-\[11px\]):not(.site-compact, .site-compact *) { font-size: 12px; }
+.site-page :where(td, th):not(.site-compact *) { font-size: 13px; }
 
 /* Betting follows the picks-first layout, with open filters above the cards. */
 .betting-page .betting-top-picks { border: 0; background: transparent; overflow: visible; }
@@ -143,18 +144,17 @@
   .pick-card > button[aria-expanded] > span { font-size: 7px; }
 
   .betting-top-picks .pick-details { padding: 4px 12px 11px; }
+  /* Stacked like the NBA Top Picks: full-width chart, centred factors, then ranks and prices. */
   .pick-details .pick-factors {
-    flex: 1 1 210px;
-    min-width: min(200px, 100%);
-    margin: 12px 8px 12px 0;
-    grid-template-columns: minmax(90px, 1fr) 72px 32px;
-    padding-right: 10px;
-    gap: 8px;
-    font-size: 9px;
+    width: min(100%, 420px);
+    margin: 0 auto;
+    grid-template-columns: auto minmax(96px, 1fr) 36px;
+    gap: 8px 12px;
+    font-size: 10px;
     line-height: 1.5;
   }
   .pick-factors [role="meter"] { height: 3.5px; }
-  .pick-factors b { font: 700 9px/1.5 var(--font-sans), sans-serif; }
+  .pick-factors b { font: 700 10px/1.5 var(--font-sans), sans-serif; }
   .pick-details svg text { font-size: 12px; }
   .pick-details dl { font-size: 11px; }
   .pick-details :is(th, td) { font-size: 10px; }

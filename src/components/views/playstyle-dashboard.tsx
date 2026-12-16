@@ -20,6 +20,7 @@ import "./playstyle-page.css";
 
 const COLORS = ["#a78bfa", "#5eead4", "#60a5fa", "#fbbf24", "#fb7185", "#e879f9"];
 const EMPTY: Player[] = [];
+const MAX_COMPARE = 3;
 const displayName = (row: Player) => `${row.name} · ${row.team ?? "Unknown team"}`;
 const format = (value: number | null | undefined) => value == null ? "—" : value.toLocaleString("en-AU", { maximumFractionDigits: Math.abs(value) < 10 ? 2 : 1 });
 
@@ -55,6 +56,7 @@ export function PlaystyleDashboard({ years, initialSeason, competition, embedded
   const [stats, setStats] = useState(DEFAULT_PLAYSTYLE_STATS);
   const [compared, setCompared] = useState<string[]>([]);
   const [attempt, setAttempt] = useState(0);
+  const [compareSearchKey, setCompareSearchKey] = useState(0);
   const query = `${competition}:${activeYear}:${attempt}`;
   const [result, setResult] = useState<{ key: string; rows: Player[]; error?: boolean } | null>(null);
   useEffect(() => {
@@ -80,7 +82,8 @@ export function PlaystyleDashboard({ years, initialSeason, competition, embedded
   const profiles = useMemo(() => new Map([...rawProfiles].map(([key, values]) => [key, values.map((value, index) => value / maxima[index] * 100)])), [rawProfiles, maxima]);
   const selectedProfile = selected ? profiles.get(selected.key)! : [];
   const peers = selected ? qualified.filter((row) => row.position === selected.position) : [];
-  const comparisons = pool.filter((row) => row.key !== selected?.key && compared.includes(row.key)).slice(0, 5);
+  const comparisons = compared.flatMap((key) => { const row = qualified.find((item) => item.key === key); return row && row.key !== selected?.key ? [row] : []; }).slice(0, MAX_COMPARE);
+  const compareOptions = qualified.filter((row) => row.key !== selected?.key && !compared.includes(row.key)).map(displayName).sort();
   const benchmarks = buildPositionBenchmarks(qualified, selected ? [selected.position, ...comparisons.map((row) => row.position)] : [], stats).map((benchmark, index) => ({
     ...benchmark,
     color: index === 0 ? "#b8c0d4" : COLORS[comparisons.findIndex((row) => row.position === benchmark.position) + 1],
@@ -94,7 +97,8 @@ export function PlaystyleDashboard({ years, initialSeason, competition, embedded
   const distances = positionProfiles.map((profile) => 100 - playstyleSimilarity(profile, typical));
   const uniqueness = selected ? percentile(100 - playstyleSimilarity(selectedProfile, typical), distances) : 0;
   const axes = stats.map((key) => PLAYSTYLE_STATS.find((stat) => stat.key === key)!);
-  const toggleCompare = (key: string) => setCompared((current) => current.includes(key) ? current.filter((item) => item !== key) : [...current, key].slice(-5));
+  const toggleCompare = (key: string) => setCompared((current) => current.includes(key) ? current.filter((item) => item !== key) : [...current, key].slice(-MAX_COMPARE));
+  const addCompare = (value: string) => { const row = qualified.find((item) => displayName(item) === value); if (row) toggleCompare(row.key); setCompareSearchKey((current) => current + 1); };
   const reset = () => { setYear(defaultYear); setTeam("All teams"); setPosition("All positions"); setMinGames(3); setMinMinutes(10); setStats(DEFAULT_PLAYSTYLE_STATS); setCompared([]); setSelectedKey(""); };
 
   const changeSeason = (value: string) => { setYear(value); onSeasonChange?.(value); };
@@ -106,8 +110,8 @@ export function PlaystyleDashboard({ years, initialSeason, competition, embedded
 <Select label="Position" value={position} options={["All positions", ...[...new Set(rows.flatMap((row) => row.position ? [row.position] : []))].sort()]} onChange={setPosition} /></>} onReset={reset} summary={[minGames !== 3 && `${minGames}+ games`, minMinutes !== 10 && `${minMinutes}+ min`]}><label><span>Min games</span><input type="number" min={1} max={100} value={minGames} onChange={(event) => setMinGames(Math.min(100, Math.max(1, Number(event.target.value) || 1)))} /></label>
 <label><span>Min minutes</span><input type="number" min={0} max={100} value={minMinutes} onChange={(event) => setMinMinutes(Math.min(100, Math.max(0, Number(event.target.value) || 0)))} /></label></StatsFilterBar>
     <div className="playstyle-player-filter">
-      <SearchableSelect label="Selected player" value={selected ? displayName(selected) : ""} options={pool.map(displayName).sort()} onChange={(value) => { const row = pool.find((item) => displayName(item) === value); if (row) setSelectedKey(row.key); }} placeholder="Search players…" />
-      <span aria-live="polite">{pool.length} players · {activeYear}</span>
+      <SearchableSelect label="Selected player" value={selected ? displayName(selected) : ""} options={pool.map(displayName).sort()} onChange={(value) => { const row = pool.find((item) => displayName(item) === value); if (row) setSelectedKey(row.key); }} placeholder="Search players…" inputClassName="playstyle-player-input" />
+      <SearchableSelect key={compareSearchKey} label={`Compare players (${comparisons.length}/${MAX_COMPARE})`} value="" options={compareOptions} onChange={addCompare} placeholder={comparisons.length >= MAX_COMPARE ? "Remove one to add another" : "Add a player…"} disabled={!selected || comparisons.length >= MAX_COMPARE} inputClassName="playstyle-player-input" />
     </div>
     {result?.key === query && result.error ? <DataState onRetry={() => setAttempt((value) => value + 1)}>Playstyle data could not load.</DataState> : loading ? <DataState loading>Loading player playstyles…</DataState> : !selected ? <DataState>No players match these filters. Try reducing the minimum games or minutes.</DataState> : (
       <section className="playstyle-panel">
@@ -118,7 +122,7 @@ export function PlaystyleDashboard({ years, initialSeason, competition, embedded
             <Radar labels={axes.map((stat) => stat.label)} maxima={maxima} series={[{ values: rawProfiles.get(selected.key)!, color: COLORS[0] }, ...benchmarks.map((benchmark) => ({ values: benchmark.values, color: benchmark.color, dashed: true })), ...comparisons.map((row, index) => ({ values: rawProfiles.get(row.key)!, color: COLORS[index + 1] }))]} />
             <div className="playstyle-uniqueness"><div><span>Uniqueness rating</span><strong>{Math.round(uniqueness)}/100</strong></div><div className="playstyle-meter"><i style={{ left: `${Math.min(99, Math.max(1, uniqueness))}%` }} /></div><div><span>Common</span><span>Distinctive</span></div></div>
           </div>
-          <div className="playstyle-similar"><div className="playstyle-heading"><h3>Similar shapes</h3><button className="playstyle-button" disabled={!similar.length} onClick={() => setCompared(similar.map((item) => item.row.key))}>Compare all</button></div>
+          <div className="playstyle-similar"><div className="playstyle-heading"><h3>{selected.name} · Similar shapes</h3><button className="playstyle-button" disabled={!similar.length} onClick={() => setCompared(similar.slice(0, MAX_COMPARE).map((item) => item.row.key))}>Compare all</button></div>
             {!similar.length ? <p className="text-sm text-nrl-muted">No other players match these filters.</p> : similar.map(({ row, similarity }) => <div key={row.key} className="playstyle-similar-row">
               <Radar mini labels={axes.map((stat) => stat.label)} maxima={maxima} series={[{ values: rawProfiles.get(row.key)!, color: "#7dd3fc" }]} />
               <span className="playstyle-avatar" aria-hidden="true">{row.name.split(" ").map((word) => word[0]).slice(0, 2).join("")}</span>

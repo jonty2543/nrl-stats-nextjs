@@ -110,7 +110,8 @@
 .site-filter-label select { padding: 8px 12px; color: var(--foreground); border: 1px solid var(--line); }
 .site-table-scroll { min-width: 0; max-width: 100%; overflow-x: auto; }
 .site-page :where(div:has(> table)) { border-radius: 10px; background: var(--background); box-shadow: var(--card-shadow); }
-.site-page :where(table) { width: 100%; font-size: 13px; }
+.site-page :where(table) { width: 100%; }
+.site-page :where(table):not(.site-compact, .site-compact *) { font-size: 13px; }
 /* .site-compact sections (betting All Markets) keep the NBA table scale: 9px headers, 10px cells. */
 .site-page :where(thead th):not(.site-compact *) { font-size: 12px; }
 .site-page :where(label, legend):not(.site-compact *) { font-size: 12px; }

@@ -3961,6 +3961,7 @@ export function BettingDashboard({
           teamLogos={teamLogos}
           kickoffsByMatch={tryscorerKickoffsByMatch}
           canAccessPremium={hasPremiumBettingAccess}
+          onAddBet={openBookieBetComposer}
         />
         <BetRatingExplainerDialog open={betRatingExplainerOpen} onClose={() => setBetRatingExplainerOpen(false)} />
       </div>
@@ -4092,7 +4093,9 @@ function AllPropsView({
   teamLogos,
   kickoffsByMatch,
   canAccessPremium,
+  onAddBet,
 }: {
+  onAddBet: (selection: BookieBetSlipSelection) => void;
   candidates: BestBetCandidate[];
   matches: BettingMatchOption[];
   orderedMarkets: BettingMarket[];
@@ -4193,7 +4196,7 @@ function AllPropsView({
                       key={column.key}
                       scope="col"
                       aria-sort={active ? (sort.descending ? "descending" : "ascending") : "none"}
-                      className={`h-[34px] px-[9px] py-[10px] font-medium ${index === 0 ? "sticky left-0 z-[2] min-w-[150px] bg-[#141f47] pl-4 text-left" : column.numeric ? "" : "text-left"} ${index === columns.length - 1 ? "pr-4" : ""}`}
+                      className={`h-[34px] px-[9px] py-[10px] font-medium ${index === 0 ? "sticky left-0 z-[2] min-w-[150px] bg-[#141f47] pl-4 text-left" : column.numeric ? "" : "text-left"} `}
                     >
                       <button
                         type="button"
@@ -4206,11 +4209,12 @@ function AllPropsView({
                     </th>
                   );
                 })}
+                <th scope="col" className="w-[44px] pr-3"><span className="sr-only">Add to bet tracker</span></th>
               </tr>
             </thead>
             <tbody>
               {rows.length === 0 ? (
-                <tr><td colSpan={columns.length} className="px-4 py-7 text-center text-[11px] text-nrl-muted">No props match these filters.</td></tr>
+                <tr><td colSpan={columns.length + 1} className="px-4 py-7 text-center text-[11px] text-nrl-muted">No props match these filters.</td></tr>
               ) : null}
               {rows.slice(0, limit).map((bet) => {
                 const open = canAccessPremium && openId === bet.id;
@@ -4244,11 +4248,14 @@ function AllPropsView({
                         </span>
                       </td>
                       <td className="px-2 py-[7px]">{canAccessPremium ? `${(bet.modelProbability * 100).toFixed(1)}%` : <PremiumValueMask />}</td>
-                      <td className={`px-2 py-[7px] pr-4 ${bet.edgePp > 0 ? "text-nrl-accent" : "text-nrl-muted"}`}>{canAccessPremium ? formatEdge(bet.edgePp) : <PremiumValueMask />}</td>
+                      <td className={`px-2 py-[7px] ${bet.edgePp > 0 ? "text-nrl-accent" : "text-nrl-muted"}`}>{canAccessPremium ? formatEdge(bet.edgePp) : <PremiumValueMask />}</td>
+                      <td className="py-[7px] pr-3 pl-1 text-center">
+                        {canAccessPremium ? <AddBetButton label={`Add ${formatCompactBetSelection(bet.market, bet.selection, bet.lineValue)} to bet tracker`} onClick={() => onAddBet(betSlipSelectionFor(bet))} /> : null}
+                      </td>
                     </tr>
                     {open ? (
                       <tr>
-                        <td colSpan={columns.length} className="border-b border-white/[0.07] p-0 text-left font-sans">
+                        <td colSpan={columns.length + 1} className="border-b border-white/[0.07] p-0 text-left font-sans">
                           {/* Pinned to the scroll viewport so the panel never scrolls sideways with the table. */}
                           <div className="sticky left-0 w-[100cqw]">
                             <BestBetDetails id={detailsId} bet={bet} teamLogos={teamLogos} embedded />
@@ -4270,6 +4277,20 @@ function AllPropsView({
       </div>
     </div>
   );
+}
+
+function betSlipSelectionFor(bet: BestBetCandidate): BookieBetSlipSelection {
+  return {
+    bookie: bet.bestBookie,
+    market: bet.market,
+    matchDate: bet.date,
+    matchName: bet.match,
+    selection: bet.selection,
+    lineValue: bet.lineValue,
+    odds: bet.odds,
+    stake: bet.kellyStake,
+    modelProbability: bet.modelProbability,
+  };
 }
 
 function AddBetButton({ label, onClick }: { label: string; onClick: () => void }) {
@@ -4538,7 +4559,7 @@ function BestBetsHero({
   onOpenBetComposer: (selection: BookieBetSlipSelection) => void;
 }) {
   const [category, setCategory] = useState<"model" | "arbitrage">("model");
-  const [showAllPicks, setShowAllPicks] = useState(true);
+  const [showAllPicks, setShowAllPicks] = useState(false);
   const [selectedModelMarket, setSelectedModelMarket] = useState<BestBetMarketFilter>("All");
   const [selectedBestBetIds, setSelectedBestBetIds] = useState<Partial<Record<"model" | "arbitrage", string>>>({});
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -4702,7 +4723,7 @@ function BestBetsHero({
 
   const handleModelMarketChange = (market: BestBetMarketFilter) => {
     setSelectedModelMarket(market);
-    setShowAllPicks(true);
+    setShowAllPicks(false);
     window.requestAnimationFrame(() => {
       if (queueViewportRef.current) queueViewportRef.current.scrollTop = 0;
     });
@@ -4719,19 +4740,7 @@ function BestBetsHero({
   };
 
   const [openPickId, setOpenPickId] = useState<string | null>(null);
-  const openBestBetComposer = (bet: BestBetCandidate) => {
-    onOpenBetComposer({
-      bookie: bet.bestBookie,
-      market: bet.market,
-      matchDate: bet.date,
-      matchName: bet.match,
-      selection: bet.selection,
-      lineValue: bet.lineValue,
-      odds: bet.odds,
-      stake: bet.kellyStake,
-      modelProbability: bet.modelProbability,
-    });
-  };
+  const openBestBetComposer = (bet: BestBetCandidate) => onOpenBetComposer(betSlipSelectionFor(bet));
 
   return (
     <Panel

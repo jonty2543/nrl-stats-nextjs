@@ -1328,7 +1328,7 @@ export function PlayerComparison({
     });
   }, [statsTableRows, statsTableSort, statsTableValueMode]);
 
-  const statsTableColumnCount = statsTableBaseColumns.length + PLAYER_STATS_TABLE_COLUMNS.length;
+  const statsTableColumnCount = statsTableBaseColumns.length + PLAYER_STATS_TABLE_COLUMNS.length + 1;
   const statsTableActiveColumnPinClass = "";
 
   const toggleStatsTableSort = useCallback((column: PlayerStatsTableSortKey) => {
@@ -2335,7 +2335,7 @@ export function PlayerComparison({
       )}
       {playersView === "stats" && statsTableError ? <DataState onRetry={() => setStatsTableRetry((count) => count + 1)}>Player stats could not load.</DataState> : null}
       {playersView === "stats" && PLAYER_STATS_TABLE_ENABLED && (
-        <section className="player-stats-table overflow-hidden rounded-xl border border-nrl-border bg-nrl-panel shadow-[0_18px_42px_rgba(0,0,0,0.18)]">
+        <section className="player-stats-table site-compact overflow-hidden rounded-xl border border-nrl-border bg-nrl-panel shadow-[0_18px_42px_rgba(0,0,0,0.18)]">
           <div
             className="relative h-[396px] overflow-auto pb-3"
             onScroll={(event) => {
@@ -2354,12 +2354,13 @@ export function PlayerComparison({
             <table className="min-w-[2200px] border-collapse text-left text-xs sm:min-w-[2400px]">
               <thead>
                 <tr>
+                  <th aria-hidden="true" className="player-stats-photo sticky top-0 z-[2] border-b border-nrl-border bg-nrl-inset" />
                   {statsTableBaseColumns.map((column) => {
                     const active = statsTableSort.column === column.key;
                     return (
                       <th
                         key={column.key}
-                        className={`sticky top-0 border-b border-r border-nrl-border bg-nrl-inset h-[46px] px-[14px] py-0 font-[family-name:var(--font-table-mono)] text-[9px] font-medium uppercase leading-none tracking-[0.07em] last:border-r-0 ${active ? `z-[6] bg-nrl-inset text-nrl-accent shadow-[-10px_0_18px_rgba(0,0,0,0.26)] ${statsTableActiveColumnPinClass}` : "z-[2] text-nrl-text"} ${column.key === "year" ? "w-20 min-w-20 max-w-20 sm:w-[5.5rem] sm:min-w-[5.5rem] sm:max-w-[5.5rem]" : ""} ${column.key === "name" ? "left-0 !z-[8] w-60 min-w-60 max-w-60 sm:w-72 sm:min-w-72 sm:max-w-72" : ""} ${column.key === "position" ? "w-28 min-w-28 max-w-28 sm:w-[5.5rem] sm:min-w-[5.5rem] sm:max-w-[5.5rem]" : ""} ${column.key === "games" ? "w-16 min-w-16 max-w-16 sm:w-[5rem] sm:min-w-[5rem] sm:max-w-[5rem]" : ""} ${column.align === "right" ? "text-right" : column.align === "center" ? "text-center" : "text-left"}`}
+                        className={`sticky top-0 border-b border-r border-nrl-border bg-nrl-inset h-[46px] px-[14px] py-0 font-[family-name:var(--font-table-mono)] text-[9px] font-medium uppercase leading-none tracking-[0.07em] last:border-r-0 ${active ? `z-[6] bg-nrl-inset text-nrl-accent shadow-[-10px_0_18px_rgba(0,0,0,0.26)] ${statsTableActiveColumnPinClass}` : "z-[2] text-nrl-text"} ${column.key === "year" ? "w-20 min-w-20 max-w-20 sm:w-[5.5rem] sm:min-w-[5.5rem] sm:max-w-[5.5rem]" : ""} ${column.key === "name" ? "player-stats-name left-0 !z-[8] w-60 min-w-60 max-w-60 sm:w-72 sm:min-w-72 sm:max-w-72" : ""} ${column.key === "position" ? "w-28 min-w-28 max-w-28 sm:w-[5.5rem] sm:min-w-[5.5rem] sm:max-w-[5.5rem]" : ""} ${column.key === "games" ? "w-16 min-w-16 max-w-16 sm:w-[5rem] sm:min-w-[5rem] sm:max-w-[5rem]" : ""} ${column.align === "right" ? "text-right" : column.align === "center" ? "text-center" : "text-left"}`}
                       >
                         <button
                           type="button"
@@ -2428,11 +2429,13 @@ export function PlayerComparison({
                         }}
                         className="h-[56px] cursor-pointer border-b border-nrl-border/70 transition-colors hover:bg-nrl-panel-2/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-nrl-accent"
                       >
+                        <td className="player-stats-photo">
+                          <PlayerStatsTableThumbnail name={row.name} imageRow={row.imageRow} priority={index < 24} />
+                        </td>
                         <td
-                          className="sticky left-0 z-[3] w-60 min-w-60 max-w-60 border-r border-nrl-border bg-nrl-panel px-3 py-2 sm:w-72 sm:min-w-72 sm:max-w-72"
+                          className="player-stats-name sticky left-0 z-[3] w-60 min-w-60 max-w-60 border-r border-nrl-border bg-nrl-panel px-3 py-2 sm:w-72 sm:min-w-72 sm:max-w-72"
                         >
-                          <Link href={profileHref} title={row.name} className="flex min-w-0 items-center gap-3 hover:text-nrl-accent">
-                            <PlayerStatsTableThumbnail name={row.name} imageRow={row.imageRow} priority={index < 24} />
+                          <Link href={profileHref} title={row.name} className="flex min-w-0 items-center hover:text-nrl-accent">
                             <div className="min-w-0">
                               <div className="truncate font-[family-name:var(--font-table-sans)] text-[14px] font-bold leading-none">{row.name}</div>
                               <div className="mt-[5px] truncate font-[family-name:var(--font-table-mono)] text-[8px] font-normal uppercase leading-none tracking-[0.06em] text-nrl-muted">

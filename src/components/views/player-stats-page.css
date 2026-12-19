@@ -48,7 +48,7 @@
 }
 
 /* Sticky header and identity cells stay solid so rows scroll cleanly beneath them. */
-.player-stats-table :is(th, td:first-child:not([colspan])),
+.player-stats-table :is(th, td.player-stats-name),
 .team-stats-table :is(th, .team-stats-identity) {
   background: var(--background);
 }
@@ -61,7 +61,7 @@
   background-image: linear-gradient(color-mix(in srgb, var(--foreground) 4%, transparent), color-mix(in srgb, var(--foreground) 4%, transparent));
 }
 
-.player-stats-table :is(th, td):first-child,
+.player-stats-table .player-stats-name,
 .team-stats-table .team-stats-identity {
   border-right: 1px solid color-mix(in srgb, var(--foreground) 8%, transparent);
 }
@@ -86,31 +86,43 @@
   font-size: 11px;
 }
 
-.player-stats-table th:first-child,
-.player-stats-table td:first-child {
-  width: 200px;
-  min-width: 200px;
-  max-width: 200px;
+.player-stats-table thead th {
+  font-size: 10px;
 }
 
-.player-stats-table td:first-child a {
-  gap: 10px;
+.player-stats-table tbody tr {
+  height: 42px;
 }
 
-.player-stats-table td:first-child a > div:first-child {
-  width: 30px;
+.player-stats-table td {
+  font-size: 12px;
 }
 
-.player-stats-table td:first-child a > div:first-child > div {
+/* The photo scrolls away; only the name stays pinned. */
+.player-stats-table .player-stats-photo {
+  width: 42px;
+  min-width: 42px;
+  max-width: 42px;
+  padding: 4px 0 4px 10px;
+}
+
+.player-stats-table .player-stats-photo > div,
+.player-stats-table .player-stats-photo > div > div {
   width: 28px;
   height: 28px;
 }
 
-.player-stats-table td:first-child a > div:last-child > div:first-child {
+.player-stats-table .player-stats-name {
+  width: 160px;
+  min-width: 160px;
+  max-width: 160px;
+}
+
+.player-stats-table td.player-stats-name a > div > div:first-child {
   font-size: 12px;
 }
 
-.player-stats-table td:first-child a > div:last-child > div:last-child {
+.player-stats-table td.player-stats-name a > div > div:last-child {
   margin-top: 4px;
   font-size: 7px;
 }

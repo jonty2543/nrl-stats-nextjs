@@ -75,7 +75,7 @@ type PlayerStatsTableValueMode = "Average" | "Total";
 const PLAYER_STATS_TABLE_ENABLED = true;
 type PlayersView = "stats" | "comparison";
 type PlayerStatsTableGroupBy = "Player" | "Year + Player" | "Team + Player" | "Position + Player";
-type PlayerStatsTableStatKey = (typeof PLAYER_STATS)[number];
+type PlayerStatsTableStatKey = (typeof PLAYER_STATS)[number] | "Goals" | "Field Goals";
 type PlayerStatsTableSortKey =
   | "year"
   | "name"
@@ -103,7 +103,30 @@ const PLAYER_COMPARISON_STATE_STORAGE_KEY = "nrl-stats:player-comparison-state:v
 const STATS_TABLE_MIN_GAMES_OPTIONS = ["1+", "5+", "10+", "20+", "50+", "100+"] as const;
 const PLAYER_STATS_TABLE_GROUP_OPTIONS: PlayerStatsTableGroupBy[] = ["Player", "Year + Player", "Team + Player", "Position + Player"];
 
-const PLAYER_STATS_TABLE_COLUMNS = PLAYER_STATS;
+/** Derived table columns, each the sum of the listed underlying stats. */
+const PLAYER_STATS_TABLE_COMBINED: Partial<Record<PlayerStatsTableStatKey, readonly (typeof PLAYER_STATS)[number][]>> = {
+  Goals: ["Conversions", "Penalty Goals"],
+  "Field Goals": ["1 Point Field Goals", "2 Point Field Goals"],
+};
+const PLAYER_STATS_TABLE_LEADING: readonly PlayerStatsTableStatKey[] = ["Mins Played", "Points", "Tries", "Try Assists", "Tackle Breaks", "Offloads"];
+const PLAYER_STATS_TABLE_GOAL_KICKING: readonly PlayerStatsTableStatKey[] = ["Goals", "Goal Conversion Rate", "Field Goals"];
+const PLAYER_STATS_TABLE_HIDDEN = new Set<PlayerStatsTableStatKey>([
+  ...PLAYER_STATS_TABLE_LEADING,
+  "Conversions",
+  "Conversion Attempts",
+  "Penalty Goals",
+  "Goal Conversion Rate",
+  "1 Point Field Goals",
+  "2 Point Field Goals",
+]);
+const PLAYER_STATS_TABLE_COLUMNS: readonly PlayerStatsTableStatKey[] = [
+  ...PLAYER_STATS_TABLE_LEADING,
+  ...PLAYER_STATS.flatMap((stat): PlayerStatsTableStatKey[] => {
+    if (PLAYER_STATS_TABLE_HIDDEN.has(stat)) return [];
+    // Goal kicking sits with the other kicking stats.
+    return stat === "Kicked Dead" ? [stat, ...PLAYER_STATS_TABLE_GOAL_KICKING] : [stat];
+  }),
+];
 const NON_TOTAL_PLAYER_STATS = new Set<PlayerStatsTableStatKey>(
   PLAYER_STATS_TABLE_COLUMNS.filter((stat) =>
     /\b(rate|ratio|efficiency)\b/i.test(stat) || stat.startsWith("Average ")
@@ -126,10 +149,13 @@ const PLAYER_STATS_TABLE_YEAR_COLUMN: {
 } = { key: "year", label: "Year", align: "center" };
 
 function playerStatsTableValue(row: PlayerStatsTableRow, stat: PlayerStatsTableStatKey, mode: PlayerStatsTableValueMode): number | null {
-  if (mode === "Total" && !NON_TOTAL_PLAYER_STATS.has(stat)) {
-    return row.totals[stat] ?? null;
+  const source = mode === "Total" && !NON_TOTAL_PLAYER_STATS.has(stat) ? row.totals : row.averages;
+  const parts = PLAYER_STATS_TABLE_COMBINED[stat];
+  if (parts) {
+    const values = parts.map((part) => source[part]).filter((value): value is number => typeof value === "number");
+    return values.length ? values.reduce((sum, value) => sum + value, 0) : null;
   }
-  return row.averages[stat] ?? null;
+  return source[stat] ?? null;
 }
 
 function statsTablePinnedGroupLabel(row: PlayerStatsTableRow, groupBy: PlayerStatsTableGroupBy): string | null {

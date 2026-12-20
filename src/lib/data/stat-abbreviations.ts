@@ -15,6 +15,8 @@ const STAT_ABBREVIATIONS: Record<string, string> = {
   Conversions: "CON",
   "Conversion Attempts": "CA",
   "Penalty Goals": "PG",
+  Goals: "G",
+  "Field Goals": "FG",
   "Goal Conversion Rate": "GK%",
   "1 Point Field Goals": "1FG",
   "2 Point Field Goals": "2FG",

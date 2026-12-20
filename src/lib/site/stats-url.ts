@@ -19,7 +19,7 @@ export interface StatsUrlState {
 export type SearchParamsRecord = Record<string, string | string[] | undefined>;
 
 const TABLE_VIEWS: ReadonlySet<StatsView> = new Set(["players", "teams", "rankings"]);
-const PLAYER_SORT_KEYS = new Set(["year", "name", "team", "position", "games", ...PLAYER_STATS.map((stat) => `stat:${stat}`)]);
+const PLAYER_SORT_KEYS = new Set(["year", "name", "team", "position", "games", ...PLAYER_STATS.map((stat) => `stat:${stat}`), "stat:Goals", "stat:Field Goals"]);
 const TEAM_SORT_KEYS = new Set(["year", "team", "games", ...TEAM_STATS.map((stat) => `stat:${stat}`)]);
 
 export const STATS_VIEW_LABELS: Record<StatsView, string> = {

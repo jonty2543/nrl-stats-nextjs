@@ -6,16 +6,16 @@
  * and the site shell variables below both read these tokens).
  */
 @theme {
-  --color-nrl-bg: #0b1a3f;
-  --color-nrl-inset: #122148;
-  --color-nrl-panel: #0f1c42;
-  --color-nrl-panel-2: #152752;
-  --color-nrl-hover: #1d305f;
+  --color-nrl-bg: #0c1b3e;
+  --color-nrl-inset: #132247;
+  --color-nrl-panel: #101d41;
+  --color-nrl-panel-2: #172850;
+  --color-nrl-hover: #1f315d;
   --color-nrl-accent: #00f58a;
-  --color-nrl-accent-ink: #091735;
+  --color-nrl-accent-ink: #0a1734;
   --color-nrl-text: #f5f7ff;
-  --color-nrl-muted: #9aa4bf;
-  --color-nrl-border: #2c3f6d;
+  --color-nrl-muted: #9ba4be;
+  --color-nrl-border: #2e406b;
   --color-nrl-positive: #00f58a;
   --color-nrl-danger: #ff4d7d;
 
@@ -38,7 +38,7 @@
 :root {
   color-scheme: dark;
   --background: var(--color-nrl-bg);
-  --sticky-background: rgb(11 26 63 / .08);
+  --sticky-background: rgb(12 27 62 / .08);
   --surface-deep: var(--color-nrl-inset);
   --card-shadow: 0 1px 2px rgb(0 0 0 / .2), 0 8px 22px rgb(0 0 0 / .24);
   --surface: var(--color-nrl-panel);
